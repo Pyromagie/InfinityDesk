@@ -415,6 +415,8 @@ end)
 -- Keyboard layouts (from desk.input's xkb layout, e.g. "us,de"): desk.keyboard_layouts() is
 -- { names = { "English (US)", "German" }, current = 1 }; desk.set_keyboard_layout(2) switches.
 -- These and desk.run work only inside functions given to desk.on and desk.bind.
+-- The other way round, settings, desk.bind, desk.unbind and desk.spawn_at_startup work only
+-- while the file is read (later they give an error; change the file instead).
 -- Events and what the function gets: window.open (w), window.close (w), window.focus (w, or
 -- nothing when no window is active), window.title (w; title or app_id changed),
 -- window.fullscreen (w, on), window.urgent (w, on; it wants attention), cluster.dock (w, w),

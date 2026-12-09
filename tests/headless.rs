@@ -1479,6 +1479,26 @@ fn a_script_stuck_in_a_loop_is_stopped() {
 }
 
 #[test]
+fn settings_cannot_change_after_the_config_was_read() {
+    let desk = Desk::start("");
+    for code in [
+        "desk.bind('Mod+X', desk.center)",
+        "desk.unbind('Mod+Q')",
+        "desk.spawn_at_startup('kitty')",
+        "desk.layout { gaps = 0 }",
+    ] {
+        let (ok, _, err) = desk.msg(&["eval", code]);
+        assert!(!ok, "{code}");
+        assert!(
+            err.contains("only works while the config file is read"),
+            "{err}"
+        );
+    }
+    // And everything goes on.
+    assert_eq!(desk.numbers("return 1 + 1"), [2]);
+}
+
+#[test]
 fn a_script_using_too_much_memory_is_stopped() {
     let desk = Desk::start("");
     let (ok, _, err) = desk.msg(&["eval", "return #string.rep('x', 1 << 30)"]);

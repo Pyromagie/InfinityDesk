@@ -725,10 +725,8 @@ impl Config {
             ("animation", animation),
         ];
         for (name, section) in sections {
-            let f = lua.create_function(move |lua, t: Table| {
-                let mut config = lua.app_data_mut::<Config>().unwrap();
-                section(&mut config, &t)
-            })?;
+            let f =
+                lua.create_function(move |lua, t: Table| section(&mut *reading(lua, name)?, &t))?;
             desk.set(name, f)?;
         }
         // Shortcuts.
@@ -765,7 +763,7 @@ impl Config {
                     and functions";
                 return Err(mlua::Error::runtime(format!("bind \"{text}\": {rule}")));
             }
-            let mut config = lua.app_data_mut::<Config>().unwrap();
+            let mut config = reading(lua, "bind")?;
             config.binds.retain(|b| b.keys != keys);
             config.binds.push(Bind { keys, action });
             Ok(())
@@ -774,13 +772,13 @@ impl Config {
         let unbind = lua.create_function(|lua, text: String| {
             let keys =
                 parse_keys(&text).map_err(|e| mlua::Error::runtime(format!("unbind {e}")))?;
-            let mut config = lua.app_data_mut::<Config>().unwrap();
+            let mut config = reading(lua, "unbind")?;
             config.binds.retain(|b| b.keys != keys);
             Ok(())
         })?;
         desk.set("unbind", unbind)?;
         let spawn_at_startup = lua.create_function(|lua, command: String| {
-            lua.app_data_mut::<Config>().unwrap().startup.push(command);
+            reading(lua, "spawn_at_startup")?.startup.push(command);
             Ok(())
         })?;
         desk.set("spawn_at_startup", spawn_at_startup)?;
@@ -833,6 +831,15 @@ impl Config {
         config.lua = Some(lua);
         Ok(config)
     }
+}
+
+/// The config being read. Settings only change while the file runs: later (in functions on keys
+/// or events) the config is in use already, and `desk.<name>` gives an error.
+fn reading<'a>(lua: &'a Lua, name: &str) -> mlua::Result<mlua::AppDataRefMut<'a, Config>> {
+    lua.app_data_mut::<Config>().ok_or_else(|| {
+        let message = format!("desk.{name} only works while the config file is read, not later");
+        mlua::Error::runtime(message)
+    })
 }
 
 /// The action in a Lua value made by `desk.spawn(...)`, `desk.close_window` and the like.
