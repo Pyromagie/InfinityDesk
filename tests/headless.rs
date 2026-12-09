@@ -2735,6 +2735,19 @@ fn monitor_settings_programs_see_and_change_the_monitors() {
         };
     assert_eq!(randr.configure(None, turned), "failed");
     assert_eq!(desk.eval(place), ["0", "1080", "2"]);
+    // Scales as in the config: 0.5 to 4, in 120ths (1.3 arrives as 1.297, in 256ths).
+    for (asked, scale) in [(9.0, "480"), (0.1, "60"), (1.3, "156")] {
+        let scaled =
+            |head: &HeadInfo,
+             settings: &zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1| {
+                if head.name == "headless-2" {
+                    settings.set_scale(asked);
+                }
+            };
+        assert_eq!(randr.configure(None, scaled), "succeeded");
+        let in_120ths = "return desk.outputs()[2].scale * 120";
+        assert_eq!(desk.eval(in_120ths), [scale], "{asked}");
+    }
 }
 
 #[test]

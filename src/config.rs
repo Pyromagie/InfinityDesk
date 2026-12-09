@@ -833,6 +833,11 @@ impl Config {
     }
 }
 
+/// A monitor scale as InfinityDesk uses it: 0.5 to 4, in 120ths (programs get it in those).
+pub fn fit_scale(scale: f64) -> f64 {
+    (scale.clamp(0.5, 4.0) * 120.0).round() / 120.0
+}
+
 /// The config being read. Settings only change while the file runs: later (in functions on keys
 /// or events) the config is in use already, and `desk.<name>` gives an error.
 fn reading<'a>(lua: &'a Lua, name: &str) -> mlua::Result<mlua::AppDataRefMut<'a, Config>> {
@@ -1217,8 +1222,7 @@ fn output(config: &mut Config, t: &Table) -> mlua::Result<()> {
     config.outputs.push(OutputConfig {
         name: get(t, "output", "name")?,
         mode,
-        // Clients get scales in 120ths.
-        scale: scale.map(|s| (s * 120.0).round() / 120.0),
+        scale: scale.map(fit_scale),
         transform,
         position,
     });

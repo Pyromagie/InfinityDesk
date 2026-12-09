@@ -283,7 +283,10 @@ impl Dispatch2<ConfigHead, InfinityDesk> for Wanted {
                 if !(scale > 0.0 && scale.is_finite()) {
                     return head.post_error(Error::InvalidScale, "invalid scale");
                 }
-                wanted.scale.replace(scale).is_some()
+                wanted
+                    .scale
+                    .replace(crate::config::fit_scale(scale))
+                    .is_some()
             }
             _ => false,
         };
