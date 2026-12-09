@@ -91,7 +91,8 @@ impl InfinityDesk {
             let data = states.data_map.get::<LayerSurfaceData>().unwrap();
             data.lock().unwrap().initial_configure_sent
         });
-        if !initial_configure_sent {
+        // Just hidden (no buffer), it starts over: the first configure answers its next commit.
+        if !initial_configure_sent && !(was && !shown) {
             layer.layer_surface().send_configure();
         }
         // One that takes the keyboard on a click also gets it when it appears (like niri and

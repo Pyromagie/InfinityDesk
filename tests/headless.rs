@@ -2013,7 +2013,7 @@ fn bars_and_launchers_get_the_keyboard_as_they_ask() {
     let mut client = Client::connect(&desk);
     client.open("one", "One");
     // A menu that takes it on a click gets it when it appears, until another click.
-    let (bar, _) = client.open_bar(KeyboardInteractivity::OnDemand);
+    let (bar, layer) = client.open_bar(KeyboardInteractivity::OnDemand);
     assert_eq!(client.windows.focus.as_ref(), Some(&bar));
     desk.input("move -300 0; button left down; button left up");
     assert!(client.has_keyboard(0));
@@ -2021,6 +2021,19 @@ fn bars_and_launchers_get_the_keyboard_as_they_ask() {
     client.sync();
     assert_eq!(client.windows.focus.as_ref(), Some(&bar));
     desk.input("move -300 530; button left down; button left up");
+    assert!(client.has_keyboard(0));
+    // Hidden and shown again (which starts it over), it gets it again.
+    bar.attach(None, 0, 0);
+    bar.commit();
+    client.sync();
+    use zwlr_layer_surface_v1::Anchor;
+    layer.set_anchor(Anchor::Top | Anchor::Left | Anchor::Right);
+    layer.set_size(0, 40);
+    layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+    bar.commit();
+    client.sync();
+    assert_eq!(client.windows.focus.as_ref(), Some(&bar));
+    desk.input("button left down; button left up");
     assert!(client.has_keyboard(0));
     // A bar that does not want it stays out of the way.
     let (_, _) = client.open_bar(KeyboardInteractivity::None);
