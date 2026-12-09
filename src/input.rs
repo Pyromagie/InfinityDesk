@@ -191,7 +191,7 @@ impl InfinityDesk {
                 let button = event.button_code();
 
                 // Clicking a window raises and focuses it (with its cluster); clicking empty space unfocuses.
-                // Provisional controls until bindings become configurable:
+                // The default mouse controls (the buttons can be changed with `desk.bind`):
                 //   Mod + left-drag on a window          -> move the window's whole cluster
                 //   Mod + left, hold still, then drag  -> pull just this window out of its cluster
                 //                                         (or all marked windows, if it is marked)

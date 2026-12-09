@@ -12,7 +12,7 @@ regex = "1"
 xcursor = "0.3"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
-# Gepinnt auf einen festen Commit, damit sich die API nicht unter uns ändert.
+# Pinned to one commit so the API does not change under us.
 [dependencies.smithay]
 git = "https://github.com/Smithay/smithay.git"
 rev = "33323a917af13676875c27fb7748ffdaea5f4c2f"

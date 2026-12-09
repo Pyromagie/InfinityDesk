@@ -115,7 +115,7 @@ pub struct InfinityDesk {
     pub config: Config,
     /// Window(s) held to pull them out of their cluster, with the press time. They pulse when unlocked.
     pub pulse: Option<(Vec<Window>, Instant)>,
-    /// Marked windows (Alt+Shift); they are pulled out of their cluster together.
+    /// Marked windows (Mod+Shift+click); they are pulled out of their cluster together.
     pub selected: Vec<Window>,
     /// Windows whose size is being changed, with their target rectangle (see `place_resized`).
     pub resizing: HashMap<Window, Resizing>,
@@ -877,7 +877,7 @@ impl InfinityDesk {
         Rectangle::new(loc, size).to_i32_round()
     }
 
-    /// Alt+Shift+click: marks a window, or unmarks it.
+    /// Mod+Shift+click: marks a window, or unmarks it.
     pub fn toggle_selected(&mut self, window: Window) {
         match self.selected.iter().position(|w| w == &window) {
             Some(i) => drop(self.selected.remove(i)),

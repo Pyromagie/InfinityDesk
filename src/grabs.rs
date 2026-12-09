@@ -333,7 +333,7 @@ enum DragKind {
         shift: bool,
         chosen: Option<(Toggle, Point<i32, Logical>)>,
     },
-    /// A selection box is dragged open (Alt+Shift on empty space); windows inside get marked.
+    /// A selection box is dragged open (Mod+Shift on empty space); windows inside get marked.
     Select {
         /// Windows marked before, they stay marked.
         initial: Vec<Window>,
