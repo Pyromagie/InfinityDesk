@@ -1,19 +1,25 @@
 //! wlr-layer-shell: launchers (fuzzel), bars, wallpapers. They live on the screen, not on the canvas.
 
+use std::cell::Cell;
+
 use smithay::{
+    backend::renderer::utils::with_renderer_surface_state,
     desktop::{LayerSurface, WindowSurfaceType, layer_map_for_output},
     output::Output,
     reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface},
     wayland::{
         compositor::with_states,
         shell::wlr_layer::{
-            Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler,
-            WlrLayerShellState,
+            KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData,
+            WlrLayerShellHandler, WlrLayerShellState,
         },
     },
 };
 
 use crate::InfinityDesk;
+
+/// Whether a layer surface was on the screen at its last commit.
+struct Shown(Cell<bool>);
 
 impl WlrLayerShellHandler for InfinityDesk {
     fn shell_state(&mut self) -> &mut WlrLayerShellState {
@@ -74,12 +80,27 @@ impl InfinityDesk {
         map.arrange();
         drop(map);
 
+        let shown = with_renderer_surface_state(surface, |s| s.buffer().is_some()) == Some(true);
+        let was = with_states(surface, |states| {
+            states
+                .data_map
+                .insert_if_missing(|| Shown(Cell::new(false)));
+            states.data_map.get::<Shown>().unwrap().0.replace(shown)
+        });
         let initial_configure_sent = with_states(surface, |states| {
             let data = states.data_map.get::<LayerSurfaceData>().unwrap();
             data.lock().unwrap().initial_configure_sent
         });
         if !initial_configure_sent {
             layer.layer_surface().send_configure();
+        }
+        // One that takes the keyboard on a click also gets it when it appears (like niri and
+        // Hyprland; launchers such as lxqt-runner rely on it).
+        let appeared = shown && !was;
+        let on_demand =
+            layer.cached_state().keyboard_interactivity == KeyboardInteractivity::OnDemand;
+        if appeared && on_demand {
+            self.layer_focus = Some(surface.clone());
         }
         // It may want the keyboard now, or no longer.
         if self.layer_focus.as_ref() == Some(surface) && !layer.can_receive_keyboard_focus() {

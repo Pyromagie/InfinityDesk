@@ -2012,13 +2012,18 @@ fn bars_and_launchers_get_the_keyboard_as_they_ask() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);
     client.open("one", "One");
-    // A bar that takes it on a click, until another one.
+    // A menu that takes it on a click gets it when it appears, until another click.
     let (bar, _) = client.open_bar(KeyboardInteractivity::OnDemand);
+    assert_eq!(client.windows.focus.as_ref(), Some(&bar));
+    desk.input("move -300 0; button left down; button left up");
     assert!(client.has_keyboard(0));
-    desk.input("move 0 -530; button left down; button left up");
+    desk.input("move 300 -530; button left down; button left up");
     client.sync();
     assert_eq!(client.windows.focus.as_ref(), Some(&bar));
     desk.input("move -300 530; button left down; button left up");
+    assert!(client.has_keyboard(0));
+    // A bar that does not want it stays out of the way.
+    let (_, _) = client.open_bar(KeyboardInteractivity::None);
     assert!(client.has_keyboard(0));
     // A launcher keeps it, whatever is clicked, until it closes.
     let mut other = Client::connect(&desk);
