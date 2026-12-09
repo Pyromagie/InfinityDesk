@@ -46,6 +46,7 @@ use wayland_protocols::{
         security_context::v1::client::{wp_security_context_manager_v1, wp_security_context_v1},
     },
     xdg::{
+        activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1},
         decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1},
         shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
     },
@@ -291,6 +292,11 @@ struct Windows {
     focus: Option<wl_surface::WlSurface>,
     /// The surface under the pointer, if it is one of this program.
     pointer: Option<wl_surface::WlSurface>,
+    /// When it got the keyboard.
+    enter: u32,
+    activation: Option<xdg_activation_v1::XdgActivationV1>,
+    /// What it was handed to give the focus on.
+    token: Option<String>,
     /// The keys pressed and let go here.
     keys: Vec<u32>,
     /// Like swaylock: what it heard about the lock it asked for last.
@@ -603,6 +609,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "ext_session_lock_manager_v1" => {
                     state.lock_manager = Some(registry.bind(name, 1, qh, ()));
                 }
+                "xdg_activation_v1" => state.activation = Some(registry.bind(name, 1, qh, ())),
                 "zwlr_gamma_control_manager_v1" => {
                     state.gamma = Some(registry.bind(name, 1, qh, ()));
                 }
@@ -650,7 +657,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Windows {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            wl_keyboard::Event::Enter { surface, .. } => state.focus = Some(surface),
+            wl_keyboard::Event::Enter {
+                surface, serial, ..
+            } => {
+                state.focus = Some(surface);
+                state.enter = serial;
+            }
             wl_keyboard::Event::Leave { .. } => state.focus = None,
             wl_keyboard::Event::Key { key, .. } => state.keys.push(key),
             _ => {}
@@ -711,6 +723,21 @@ impl Dispatch<zwlr_gamma_control_v1::ZwlrGammaControlV1, ()> for Windows {
             zwlr_gamma_control_v1::Event::GammaSize { size } => size,
             _ => 0,
         });
+    }
+}
+
+impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &xdg_activation_token_v1::XdgActivationTokenV1,
+        event: xdg_activation_token_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_activation_token_v1::Event::Done { token } = event {
+            state.token = Some(token);
+        }
     }
 }
 
@@ -992,6 +1019,7 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, usize> for 
 
 delegate_noop!(Windows: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(Windows: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
+delegate_noop!(Windows: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(Windows: ignore zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1);
 delegate_noop!(Windows: ignore zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1);
 delegate_noop!(Windows: ignore wp_security_context_manager_v1::WpSecurityContextManagerV1);
@@ -1995,4 +2023,54 @@ fn without_a_graphics_card_a_night_light_is_told_it_cannot() {
     control.get_gamma_control(&w.outputs[0], &light.queue.handle(), ());
     light.sync();
     assert_eq!(light.windows.gamma_size, Some(0));
+}
+
+impl Client {
+    /// Asks for something to hand on the focus with; with the input it came from, if `input`.
+    fn token(&mut self, input: bool) -> String {
+        let w = &self.windows;
+        let token = w
+            .activation
+            .as_ref()
+            .unwrap()
+            .get_activation_token(&self.queue.handle(), ());
+        if input {
+            token.set_serial(w.enter, w.seat.as_ref().unwrap());
+        }
+        token.commit();
+        self.windows.token = None;
+        self.sync();
+        self.windows.token.take().unwrap()
+    }
+
+    /// Asks for the focus of window `index`.
+    fn activate(&mut self, index: usize, token: String) {
+        let w = &self.windows;
+        w.activation
+            .as_ref()
+            .unwrap()
+            .activate(token, &w.list[index].surface);
+        self.sync();
+    }
+}
+
+#[test]
+fn the_program_with_the_keyboard_can_hand_on_the_focus() {
+    let desk = Desk::start("");
+    let mut browser = Client::connect(&desk);
+    browser.open("browser", "Browser");
+    let mut terminal = Client::connect(&desk);
+    terminal.open("terminal", "Terminal");
+    let focused = || desk.eval("return desk.focused().app_id");
+    // Not without an input of the terminal: else any program could steal the focus.
+    let token = terminal.token(false);
+    browser.activate(0, token);
+    assert_eq!(focused(), [r#""terminal""#]);
+    // Nor with an input of a program that no longer has the keyboard.
+    let old = browser.token(true);
+    browser.activate(0, old);
+    assert_eq!(focused(), [r#""terminal""#]);
+    let token = terminal.token(true);
+    browser.activate(0, token);
+    assert_eq!(focused(), [r#""browser""#]);
 }

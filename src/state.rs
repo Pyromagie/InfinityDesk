@@ -76,6 +76,7 @@ use smithay::{
         shm::ShmState,
         socket::ListeningSocketSource,
         viewporter::ViewporterState,
+        xdg_activation::XdgActivationState,
     },
 };
 
@@ -176,6 +177,8 @@ pub struct InfinityDesk {
     pub fractional_scale_state: FractionalScaleManagerState,
     /// Lets a program lock the screen.
     pub session_lock_state: SessionLockManagerState,
+    /// Programs hand on the focus.
+    pub activation_state: XdgActivationState,
     /// Tells programs when nobody is there.
     pub idle_notifier: IdleNotifierState<Self>,
     /// Lets apps leave out their titlebar (see `titlebars` in the config).
@@ -214,6 +217,7 @@ impl InfinityDesk {
             crate::screencopy::ScreencopyData,
         );
         dh.create_global::<Self, ZwlrGammaControlManagerV1, _>(1, GammaData);
+        let activation_state = XdgActivationState::new::<Self>(&dh);
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
         IdleInhibitManagerState::new::<Self>(&dh);
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, trusted);
@@ -303,6 +307,7 @@ impl InfinityDesk {
             decoration_state,
             session_lock_state,
             idle_notifier,
+            activation_state,
             dmabuf_state: DmabufState::new(),
             seat,
         }

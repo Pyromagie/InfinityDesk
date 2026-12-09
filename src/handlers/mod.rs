@@ -11,7 +11,7 @@ pub use gamma::{Gamma, GammaData};
 pub use session_lock::Lock;
 pub use xdg_shell::app_id_and_title;
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::ImportDma},
@@ -50,6 +50,9 @@ use smithay::{
             wlr_data_control,
         },
         shell::xdg::{ToplevelSurface, decoration::XdgDecorationHandler},
+        xdg_activation::{
+            XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
+        },
     },
 };
 
@@ -114,6 +117,40 @@ impl wlr_data_control::DataControlHandler for InfinityDesk {
 }
 
 impl DndGrabHandler for InfinityDesk {}
+
+/// A program hands on the focus, e.g. a terminal to the browser that opens a link.
+impl XdgActivationHandler for InfinityDesk {
+    fn activation_state(&mut self) -> &mut XdgActivationState {
+        &mut self.activation_state
+    }
+
+    /// Only with a recent input of the program that has the keyboard, so programs cannot steal
+    /// the focus on their own.
+    fn token_created(&mut self, _: XdgActivationToken, data: XdgActivationTokenData) -> bool {
+        let Some((serial, seat)) = data.serial else {
+            return false;
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let ours = Seat::from_resource(&seat).is_some_and(|s| s == self.seat);
+        ours && (keyboard.last_enter()).is_some_and(|enter| serial.is_no_older_than(&enter))
+    }
+
+    fn request_activation(
+        &mut self,
+        _: XdgActivationToken,
+        data: XdgActivationTokenData,
+        surface: WlSurface,
+    ) {
+        // Nothing happens behind the screen lock.
+        let recent = data.timestamp.elapsed() < ACTIVATION_TIME && self.lock.is_none();
+        if let Some(window) = self.window_for_surface(&surface).filter(|_| recent) {
+            self.go_to_window(&window);
+        }
+    }
+}
+
+/// How long a program has to use what it was handed.
+const ACTIVATION_TIME: Duration = Duration::from_secs(10);
 
 /// Flatpak opens a socket of its own for the programs in its sandbox.
 impl SecurityContextHandler for InfinityDesk {
