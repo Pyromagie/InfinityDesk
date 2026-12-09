@@ -1305,6 +1305,8 @@ delegate_noop!(Windows: ignore zwlr_output_configuration_head_v1::ZwlrOutputConf
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Windows: ignore ZwpTextInputManagerV3);
 delegate_noop!(Windows: ignore xdg_positioner::XdgPositioner);
+// A window that never draws (see `windows_never_shown_do_not_close`).
+delegate_noop!(Windows: ignore xdg_toplevel::XdgToplevel);
 
 /// A menu.
 impl Dispatch<xdg_popup::XdgPopup, ()> for Windows {
@@ -1469,6 +1471,33 @@ fn scripts_get_the_events_in_order() {
     let expected = "window.open:one window.focus:one window.open:two cluster.dock:two \
         window.focus:two window.close:two window.focus:one";
     assert_eq!(seen, [format!("\"{expected}\"")]);
+}
+
+#[test]
+fn windows_never_shown_do_not_close() {
+    let desk = Desk::start(
+        r#"
+        seen = {}
+        for _, name in ipairs({ "window.open", "window.close" }) do
+          desk.on(name, function(w) table.insert(seen, name .. ":" .. w.app_id) end)
+        end
+        "#,
+    );
+    let mut client = Client::connect(&desk);
+    let qh = client.queue.handle();
+    let w = &client.windows;
+    let surface = w.compositor.as_ref().unwrap().create_surface(&qh, ());
+    let xdg = (w.wm_base.as_ref().unwrap()).get_xdg_surface(&surface, &qh, ());
+    let toplevel = xdg.get_toplevel(&qh, ());
+    toplevel.set_app_id("ghost".into());
+    surface.commit();
+    client.sync();
+    toplevel.destroy();
+    xdg.destroy();
+    surface.destroy();
+    client.open("one", "One");
+    let seen = desk.eval("return table.concat(seen, ' ')");
+    assert_eq!(seen, [r#""window.open:one""#]);
 }
 
 #[test]

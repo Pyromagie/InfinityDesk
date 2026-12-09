@@ -73,7 +73,10 @@ impl XdgShellHandler for InfinityDesk {
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         // Leave the cluster; the rest may split into several clusters.
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
-            self.emit("window.close", &[&window], None);
+            // Only what was opened closes (a window never shown was not).
+            if !self.unplaced.contains(&window) {
+                self.emit("window.close", &[&window], None);
+            }
             self.selected.retain(|w| w != &window);
             self.urgent.retain(|w| w != &window);
             self.resizing.remove(&window);
