@@ -11,6 +11,7 @@ use smithay::{
     desktop::{Window, WindowSurfaceType, layer_map_for_output},
     input::pointer::{ClickGrab, RelativeMotionEvent},
     output::Output,
+    reexports::calloop::timer::{TimeoutAction, Timer},
     reexports::wayland_server::{backend::GlobalId, protocol::wl_surface::WlSurface},
     utils::{Logical, Point, Size},
     wayland::{
@@ -37,6 +38,8 @@ pub const FALLBACK_REFRESH: i32 = 60_000;
 /// One frame at `FALLBACK_REFRESH`.
 pub const FALLBACK_FRAME: Duration =
     Duration::from_nanos(1_000_000_000_000 / FALLBACK_REFRESH as u64);
+/// How long a disconnected monitor stays known to programs that may still ask for it.
+const GLOBAL_GRACE: Duration = Duration::from_secs(10);
 
 pub struct Monitor {
     /// `None`: no monitor is connected, this one only keeps the view until there is one.
@@ -210,9 +213,18 @@ impl InfinityDesk {
         self.fail_gamma(output);
         self.forget_output_power(output);
         output.leave_all();
-        // Not removed: programs may be about to use it, which would be an error then.
+        // Removed only a while later: programs that have not yet seen it go may be about to use
+        // it, which would be an error for them then (as niri does).
         if let Some(global) = self.monitor.list[i].global.take() {
-            self.display_handle.disable_global::<Self>(global);
+            self.display_handle.disable_global::<Self>(global.clone());
+            let timer = Timer::from_duration(GLOBAL_GRACE);
+            let inserted = self.loop_handle.insert_source(timer, move |_, _, state| {
+                state.display_handle.remove_global::<Self>(global.clone());
+                TimeoutAction::Drop
+            });
+            if let Err(err) = inserted {
+                tracing::warn!("A monitor's leftovers stay: {}", err.error);
+            }
         }
         if self.monitor.list.len() == 1 {
             self.monitor.list[0].output = None;
