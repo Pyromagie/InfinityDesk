@@ -5,7 +5,7 @@ workspaces or a fixed screen, your windows live on one large 2D surface. You pla
 anywhere, dock them to each other to form **clusters**, and pan and zoom across the canvas to
 get around. Think of a desk you can spread your work out on, with the screen as a camera above it.
 
-Inspired by [niri](https://github.com/YaLTeR/niri) (freedom to scroll horizontally), taken one
+Inspired by [niri](https://github.com/niri-wm/niri) (freedom to scroll horizontally), taken one
 step further into two dimensions. Built in Rust on [Smithay](https://github.com/Smithay/smithay).
 
 > **Status: early development.** InfinityDesk can be chosen as a session in your login screen
@@ -50,7 +50,8 @@ The script:
    `pacman`; elsewhere it lists what is needed),
 2. builds InfinityDesk,
 3. installs it to `/usr/local/bin` and adds the session entry
-   `/usr/share/wayland-sessions/infinitydesk.desktop`.
+   `/usr/share/wayland-sessions/infinitydesk.desktop` and the portal choice for screen sharing
+   (`/usr/share/xdg-desktop-portal/infinitydesk-portals.conf`).
 
 It asks for your password (sudo) when it installs something. If everything is already
 installed and up to date, it says so and does nothing.
@@ -60,8 +61,8 @@ installed and up to date, it says so and does nothing.
 1. Log out.
 2. In the login screen, choose **InfinityDesk** as the session (where you would pick niri or
    Plasma) and log in.
-3. A terminal opens in the middle of the canvas. **Super** is the modifier (Mod):
-   Super + Enter opens another terminal, Super + Space the app launcher, Super + Shift + E logs
+3. The canvas starts empty. **Super** is the modifier (Mod):
+   Super + Enter opens a terminal, Super + Space the app launcher, Super + Shift + E logs
    out again. All controls are listed under [Controls](#controls-provisional).
 
 ### Update
@@ -78,7 +79,8 @@ Then log out and in again.
 
 ```sh
 sudo rm /usr/local/bin/infinitydesk /usr/local/bin/infinitydesk-session \
-        /usr/share/wayland-sessions/infinitydesk.desktop
+        /usr/share/wayland-sessions/infinitydesk.desktop \
+        /usr/share/xdg-desktop-portal/infinitydesk-portals.conf
 ```
 
 Your settings (`~/.config/infinitydesk/`) and the log (`~/.local/state/infinitydesk.log`) stay;
@@ -346,7 +348,7 @@ desk.unbind("Mod+Tab")
 desk.bind("Mod+MouseMiddle", desk.drag_resize)
 desk.unbind("Mod+MouseRight")
 
--- Programs started once with InfinityDesk (after the one given with -c, or the terminal)
+-- Programs started once with InfinityDesk (after the one given with -c)
 desk.spawn_at_startup("awww-daemon")
 desk.spawn_at_startup("waybar")
 
