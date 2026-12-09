@@ -61,7 +61,10 @@ use smithay::{
     },
 };
 
-use crate::{InfinityDesk, state::ClientState};
+use crate::{
+    InfinityDesk,
+    state::{ClientState, trusted},
+};
 
 // --- Seat (keyboard + pointer) ---
 
@@ -93,8 +96,13 @@ impl KeyboardShortcutsInhibitHandler for InfinityDesk {
         &mut self.shortcuts_inhibit_state
     }
 
+    /// Programs in a sandbox only when the user gives them the keys with Mod+Escape.
     fn new_inhibitor(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
-        inhibitor.activate();
+        let dh = &self.display_handle;
+        let client = dh.get_client(inhibitor.wl_surface().id()).ok();
+        if client.is_some_and(|c| trusted(&c)) {
+            inhibitor.activate();
+        }
     }
 }
 

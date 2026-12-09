@@ -238,7 +238,7 @@ Pyro will in einem eigenen Repo die Dux Modular Shell (`github.com/duxlabs-dev/d
 - `wlr-screencopy` (Screenshots, Bereichsauswahl, Vorschau; Go-Teil und `ScreencopyView`)
 - `wlr-gamma-control` (Nachtlicht) — **neu**, stand noch nicht auf Roadmap 9
 - `wlr-output-management` und `wlr-output-power-management` (Monitor-Einstellungen, Monitore aus)
-- ✅ `keyboard-shortcuts-inhibit` (`ShortcutInhibitor`; 9.12.2026, ohne Bildschirm getestet: jedes Programm bekommt es, solange es die Tastatur hat; Mod+Escape holt die Kürzel zurück, wie niri), ✅ `cursor-shape` (9.12.2026, kitty genestet geprüft), `color-management` (kleiner; nachsehen, wofür genau)
+- ✅ `keyboard-shortcuts-inhibit` (`ShortcutInhibitor`; 9.12.2026, ohne Bildschirm getestet: jedes Programm bekommt es, solange es die Tastatur hat, Programme in einer Sandbox erst nach Mod+Escape; Mod+Escape holt die Kürzel zurück, wie niri), ✅ `cursor-shape` (9.12.2026, kitty genestet geprüft), `color-management` (kleiner; nachsehen, wofür genau)
 - Fokus-Weitergabe an Ebenen mit Tastatur (`WlrKeyboardFocus`, 68 Stellen): exklusiv und auf Abruf. Prüfen, ob unsere layer-shell beides richtig macht.
 
 **Was in `infinitydesk msg` wohl noch fehlt** (prüfen, wenn es dran ist): Übersicht auf/zu als Ereignis und Befehl, Monitore als Ereignis (mit Roadmap 8), Tastaturbelegung als Ereignis und Wechsel, Dringlichkeit von Fenstern, Config neu geladen, Monitore aus/an, Abmelden.

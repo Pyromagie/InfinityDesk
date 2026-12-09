@@ -1987,6 +1987,16 @@ fn programs_in_a_sandbox_have_no_access_to_others() {
     assert!(w.primary.is_some() && w.idle_notifier.is_some());
     inside.open("one", "One");
     assert_eq!(desk.rect("one")[2..], [HALF.0, HALF.1]);
+    // All keys only when the user gives them (Mod+Escape).
+    let w = &inside.windows;
+    let (surface, seat) = (&w.list[0].surface, w.seat.as_ref().unwrap());
+    let shortcuts = w.shortcuts.as_ref().unwrap();
+    shortcuts.inhibit_shortcuts(surface, seat, &inside.queue.handle(), ());
+    inside.sync();
+    assert!(!inside.windows.all_keys);
+    desk.input("key 125 down; key 1 down; key 1 up; key 125 up");
+    inside.sync();
+    assert!(inside.windows.all_keys);
 }
 
 #[test]

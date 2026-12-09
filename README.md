@@ -156,6 +156,7 @@ cargo run --release -- -c firefox    # with a program inside
   to the browser that opens a link; programs cannot steal the focus on their own
 - **All keys for one program** (keyboard-shortcuts-inhibit): a virtual machine or remote desktop
   gets the shortcuts too while it has the keyboard; Mod + Escape takes them back, or gives them again
+  (programs in a sandbox only get them this way)
 - **Idle:** hypridle, swayidle and the like learn when nobody is there (ext-idle-notify), unless a
   video player in sight keeps the screen on (idle-inhibit). `desk.screens_off` switches the
   screens off until the next input:
