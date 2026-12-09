@@ -290,11 +290,11 @@ impl InfinityDesk {
         let socket_name = Self::init_wayland_listener(display, event_loop);
 
         // Changes to the config file are picked up while running.
-        let mut stamp = Config::stamp();
+        let mut stamp = config.stamp();
         let timer = Timer::from_duration(CONFIG_CHECK);
         (event_loop.handle())
             .insert_source(timer, move |_, _, state| {
-                let now = Config::stamp();
+                let now = state.config.stamp();
                 if now != stamp {
                     stamp = now;
                     state.reload_config();

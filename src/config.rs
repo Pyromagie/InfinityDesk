@@ -114,6 +114,8 @@ pub struct Config {
     pub outputs: Vec<OutputConfig>,
     /// Settings from monitor settings programs, by monitor name; they win over `outputs`.
     pub tool_outputs: Vec<(String, OutputSettings)>,
+    /// The Lua modules from the config's folder it loaded (`require`), to notice changes to them.
+    pub modules: Vec<PathBuf>,
     /// The config's Lua state, kept for its functions (`desk.on`, functions on keys).
     pub lua: Option<Lua>,
 }
@@ -383,6 +385,7 @@ impl Default for Config {
             window_rules: Vec::new(),
             outputs: Vec::new(),
             tool_outputs: Vec::new(),
+            modules: Vec::new(),
             lua: None,
             binds: [
                 ("Mod+T".to_string(), Action::Spawn("kitty".into())),
@@ -682,7 +685,7 @@ impl Config {
             }
             Err(err) => return Err(format!("cannot read {}: {err}", path.display())),
         };
-        let config = Self::from_lua(&source, &path.display().to_string());
+        let config = Self::from_lua(&source, &path.display().to_string(), path.parent());
         let config = config.map_err(|err| err.to_string())?;
         tracing::info!("Loaded the config from {}", path.display());
         Ok(config)
@@ -700,13 +703,20 @@ impl Config {
         Some(config_dir.join("infinitydesk").join("init.lua"))
     }
 
-    /// When the config file was last changed (`None`: there is none), to notice changes.
-    pub fn stamp() -> Option<SystemTime> {
-        Self::path()?.metadata().ok()?.modified().ok()
+    /// When the config file or one of its modules was last changed (`None`: there is none), to
+    /// notice changes.
+    pub fn stamp(&self) -> Option<SystemTime> {
+        let files = [Self::path()?]
+            .into_iter()
+            .chain(self.modules.iter().cloned());
+        files
+            .filter_map(|f| f.metadata().ok()?.modified().ok())
+            .max()
     }
 
-    /// Runs a config script; `name` shows up in error messages.
-    fn from_lua(source: &str, name: &str) -> mlua::Result<Self> {
+    /// Runs a config script; `name` shows up in error messages. `require` finds modules in `dir`
+    /// first (the config's folder).
+    fn from_lua(source: &str, name: &str, dir: Option<&Path>) -> mlua::Result<Self> {
         let lua = Lua::new();
         // A script that keeps allocating (a growing table, `string.rep` with a huge count) gets an
         // error instead of taking all the memory of the machine with it.
@@ -824,11 +834,29 @@ impl Config {
             Ok(())
         })?;
         lua.globals().set("print", print)?;
-        let loaded: Table = lua.globals().get::<Table>("package")?.get("loaded")?;
+        let package: Table = lua.globals().get("package")?;
+        let modules = dir.map(|d| format!("{0}/?.lua;{0}/?/init.lua", d.display()));
+        if let Some(modules) = &modules {
+            let path: String = package.get("path")?;
+            package.set("path", format!("{modules};{path}"))?;
+        }
+        let loaded: Table = package.get("loaded")?;
         loaded.set("infinitydesk", desk)?;
         let chunk = lua.load(source).set_name(format!("@{name}"));
         script::guarded(&lua, script::LOAD_LIMIT, || chunk.exec())?;
         let mut config = lua.remove_app_data::<Config>().unwrap();
+        // The files of the modules it loaded from the folder.
+        if let Some(modules) = &modules {
+            let search: mlua::Function = package.get("searchpath")?;
+            for name in loaded
+                .pairs::<String, Value>()
+                .filter_map(|p| Some(p.ok()?.0))
+            {
+                if let Some(file) = search.call::<Option<String>>((name, modules.as_str()))? {
+                    config.modules.push(file.into());
+                }
+            }
+        }
         config.lua = Some(lua);
         Ok(config)
     }
@@ -1259,7 +1287,7 @@ mod tests {
     use super::*;
 
     fn load(source: &str) -> mlua::Result<Config> {
-        Config::from_lua(source, "init.lua")
+        Config::from_lua(source, "init.lua", None)
     }
 
     fn error(source: &str) -> String {

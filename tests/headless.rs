@@ -2341,6 +2341,23 @@ fn started_programs_leave_no_waiting_threads() {
 }
 
 #[test]
+fn config_modules_are_found_and_watched() {
+    let desk = Desk::start("");
+    let module = desk.dir.join("extra.lua");
+    std::fs::write(&module, "return { answer = 1 }").unwrap();
+    desk.rewrite_config(r#"answer = require("extra").answer"#, 1);
+    assert_eq!(desk.numbers("return answer"), [1]);
+    // A change to the module alone is noticed (the time stamp moves on by at least a second).
+    std::thread::sleep(Duration::from_millis(1100));
+    std::fs::write(&module, "return { answer = 2 }").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while desk.numbers("return answer") != [2] {
+        assert!(Instant::now() < deadline, "the module change was not read");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
 fn menus_of_bars_stay_on_the_screen() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);

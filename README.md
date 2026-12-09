@@ -270,7 +270,9 @@ why the overview is on Mod + O too. To try the recently used windows nested:
 
 Settings are read from `~/.config/infinitydesk/init.lua` (Lua 5.4; respects
 `$XDG_CONFIG_HOME`, and `INFINITYDESK_CONFIG` points to another file). Saving the file applies
-it right away, no restart needed. Everything is optional; these are the defaults:
+it right away, no restart needed. It can be split into modules in the same folder:
+`require("keys")` reads `keys.lua` (or `keys/init.lua`) there, and saving a module applies it too.
+Everything is optional; these are the defaults:
 
 ```lua
 local desk = require("infinitydesk")
