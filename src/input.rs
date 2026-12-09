@@ -234,7 +234,6 @@ impl InfinityDesk {
                     *last = event.scale();
                     let screen = self.pointer_screen;
                     self.monitor.canvas.zoom_at(screen, factor);
-                    self.apply_viewport();
                     self.pointer_moved(self.monitor.canvas.screen_to_canvas(screen), event.time());
                 }
             }
@@ -258,7 +257,6 @@ impl InfinityDesk {
                 let screen = self.pointer_screen;
                 let speed = ZOOM_SPEED * self.config.zoom_speed;
                 self.monitor.canvas.zoom_at(screen, (-scroll * speed).exp());
-                self.apply_viewport();
                 // The canvas moved under the pointer.
                 self.pointer_moved(self.monitor.canvas.screen_to_canvas(screen), event.time());
             }
@@ -535,7 +533,6 @@ impl InfinityDesk {
         let screen = self.pointer_screen;
         let loc = self.monitor.canvas.viewport_loc() + delta.downscale(self.monitor.canvas.zoom());
         self.monitor.canvas.set_viewport_loc(loc);
-        self.apply_viewport();
         self.pointer_moved(self.monitor.canvas.screen_to_canvas(screen), time);
     }
 

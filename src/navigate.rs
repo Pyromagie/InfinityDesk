@@ -316,7 +316,6 @@ impl InfinityDesk {
     /// Changes the view with `change` and lets it glide there (see `Canvas::glide`).
     pub fn glide_view(&mut self, change: impl FnOnce(&mut Canvas)) {
         self.monitor.canvas.glide(self.config.animation, change);
-        self.apply_viewport();
     }
 
     /// Focuses a window and shows it.
@@ -352,9 +351,6 @@ impl InfinityDesk {
         let mut current_moved = false;
         for i in 0..self.monitor.list.len() {
             let moved = self.monitor.list[i].canvas.step();
-            if moved {
-                self.on_monitor(i, |state| state.apply_viewport());
-            }
             current_moved |= moved && i == self.monitor.current();
         }
         if current_moved {

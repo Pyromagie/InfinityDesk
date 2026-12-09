@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     collections::HashMap,
     ffi::OsString,
     sync::Arc,
@@ -33,13 +34,14 @@ use crate::{
 use smithay::{
     desktop::{
         PopupManager, Space, Window, WindowSurfaceType, layer_map_for_output,
+        space::SpaceElement,
         utils::{send_frames_surface_tree, under_from_surface_tree},
     },
     input::{
         Seat, SeatState,
         pointer::{CursorIcon, CursorImageStatus},
     },
-    output::{Output, Scale},
+    output::{Output, Scale, WeakOutput},
     reexports::{
         calloop::{
             EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction,
@@ -430,10 +432,7 @@ impl InfinityDesk {
             }
             self.fit_clusters_into_canvas();
             for i in 0..self.monitor.list.len() {
-                self.on_monitor(i, |state| {
-                    state.apply_viewport();
-                    state.fit_fullscreen();
-                });
+                self.on_monitor(i, |state| state.fit_fullscreen());
             }
         }
         if let Some(udev) = &mut self.udev
@@ -531,6 +530,15 @@ impl InfinityDesk {
         let viewport =
             (self.monitor.position(output)).map(|i| self.monitor.list[i].canvas.viewport());
         for window in self.space.elements() {
+            // Programs learn which monitors show their window (wl_surface.enter and leave), by
+            // what each really shows: zoomed out, more than its own size.
+            let bbox = self.space.element_bbox(window);
+            let view = viewport.map(|v| v.to_i32_round());
+            let overlap = (view.zip(bbox)).and_then(|(v, b)| {
+                let overlap = v.intersection(b)?;
+                Some(Rectangle::new(overlap.loc - b.loc, overlap.size))
+            });
+            tell_shown(window, output, overlap);
             if several {
                 if self.monitor.list[self.monitor_of(window)].output.as_ref() != Some(output) {
                     continue;
@@ -555,14 +563,8 @@ impl InfinityDesk {
         }
         self.space.refresh();
         self.popups.cleanup();
-    }
-
-    /// Moves the (current) output within the space to the canvas viewport position.
-    pub fn apply_viewport(&mut self) {
-        if let Some(output) = &self.monitor.output {
-            self.space
-                .map_output(output, self.monitor.canvas.viewport_loc().to_i32_round());
-        }
+        // The space knows no outputs (we tell windows ourselves), so it does not tidy them.
+        output.cleanup();
     }
 
     /// Places a new window once its size is known (on its first buffer commit).
@@ -993,4 +995,31 @@ pub struct Resizing {
     pub rect: Rectangle<i32, Logical>,
     /// Per axis: the right/bottom edge stays in place (the left/top one is dragged).
     pub anchor_end: [bool; 2],
+}
+
+/// The monitors a window was last told it is shown on, with what part of it.
+#[derive(Default)]
+struct ShownOn(RefCell<Vec<(WeakOutput, Rect)>>);
+
+/// Tells a window's program when the part of it `output` shows changes (`None`: nothing).
+fn tell_shown(window: &Window, output: &Output, overlap: Option<Rect>) {
+    window.user_data().insert_if_missing(ShownOn::default);
+    let mut shown = window.user_data().get::<ShownOn>().unwrap().0.borrow_mut();
+    shown.retain(|(o, _)| o.is_alive());
+    let old = shown.iter().position(|(o, _)| o == output);
+    match (old, overlap) {
+        (Some(i), Some(overlap)) if shown[i].1 == overlap => {}
+        (old, Some(overlap)) => {
+            if let Some(i) = old {
+                shown.remove(i);
+            }
+            shown.push((output.downgrade(), overlap));
+            window.output_enter(output, overlap);
+        }
+        (Some(i), None) => {
+            shown.remove(i);
+            window.output_leave(output);
+        }
+        (None, None) => {}
+    }
 }

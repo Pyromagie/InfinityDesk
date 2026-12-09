@@ -198,7 +198,6 @@ impl InfinityDesk {
         for layer in layer_map_for_output(output).layers() {
             layer.layer_surface().send_close();
         }
-        self.space.unmap_output(output);
         self.fail_copies(Some(output));
         self.fail_gamma(output);
         self.forget_output_power(output);
@@ -334,7 +333,6 @@ impl InfinityDesk {
         layer_map_for_output(output).arrange();
         self.on_monitor(i, |state| {
             state.monitor.canvas.set_screen_size(screen_size(output));
-            state.apply_viewport();
             state.fit_fullscreen();
         });
         self.size_lock_surface(i);

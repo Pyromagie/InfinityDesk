@@ -388,6 +388,8 @@ struct Windows {
     ime_keymap: Option<(OwnedFd, u32)>,
     /// Where the last menu was put, relative to its parent.
     menu_at: Option<(i32, i32)>,
+    /// The surfaces on a monitor (once per monitor).
+    shown: Vec<wl_surface::WlSurface>,
 }
 
 /// A window in the list of a dock.
@@ -1410,7 +1412,23 @@ delegate_noop!(Windows: ignore ext_session_lock_manager_v1::ExtSessionLockManage
 delegate_noop!(Windows: ignore wl_output::WlOutput);
 delegate_noop!(Windows: ignore wl_seat::WlSeat);
 delegate_noop!(Windows: ignore wl_compositor::WlCompositor);
-delegate_noop!(Windows: ignore wl_surface::WlSurface);
+/// Which surfaces are on a monitor, as told.
+impl Dispatch<wl_surface::WlSurface, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        surface: &wl_surface::WlSurface,
+        event: wl_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_surface::Event::Enter { .. } => state.shown.push(surface.clone()),
+            wl_surface::Event::Leave { .. } => state.shown.retain(|s| s != surface),
+            _ => {}
+        }
+    }
+}
 delegate_noop!(Windows: ignore wl_shm::WlShm);
 delegate_noop!(Windows: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Windows: ignore wl_buffer::WlBuffer);
@@ -2188,6 +2206,31 @@ fn bars_and_launchers_get_the_keyboard_as_they_ask() {
     launcher.destroy();
     other.sync();
     assert!(client.has_keyboard(0));
+}
+
+#[test]
+fn zoomed_out_windows_know_they_are_seen() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    let surface = client.windows.list[0].surface.clone();
+    let shown = |client: &mut Client| {
+        client.sync();
+        std::thread::sleep(Duration::from_millis(50));
+        client.sync();
+        client.windows.shown.contains(&surface)
+    };
+    assert!(shown(&mut client));
+    // Zoomed out to 0.64 the view is 3000 wide: a window 2100 right of its left edge is seen,
+    // one 3200 right of it is not.
+    desk.eval("desk.run(desk.zoom_out); desk.run(desk.zoom_out)");
+    let to = |x| {
+        format!("local v = desk.outputs()[1].view; desk.move(find('one').id, v.x + {x}, v.y + 100)")
+    };
+    desk.eval(&to(2100));
+    assert!(shown(&mut client));
+    desk.eval(&to(3200));
+    assert!(!shown(&mut client));
 }
 
 #[test]

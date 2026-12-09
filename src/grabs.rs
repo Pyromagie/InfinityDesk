@@ -560,7 +560,6 @@ impl PointerGrab<InfinityDesk> for DragGrab {
                 data.monitor
                     .canvas
                     .set_viewport_loc(*initial_viewport - delta);
-                data.apply_viewport();
             }
         }
     }
