@@ -2902,6 +2902,26 @@ fn windows_out_of_sight_draw_rarely() {
 }
 
 #[test]
+fn the_rest_of_a_dragged_cluster_stays_when_the_grabbed_window_closes() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    let start = desk.rect("one");
+    // Grabbed at two, which closes on the way.
+    desk.input(&format!(
+        "key {MOD} down; move 100 0; button left down; move -100 -150"
+    ));
+    client.close(1);
+    desk.input("move 100 -150");
+    client.sync();
+    let moved = desk.rect("one");
+    assert_ne!(moved, start);
+    desk.input(&format!("button left up; key {MOD} up"));
+    assert_eq!(desk.rect("one"), moved);
+}
+
+#[test]
 fn a_window_closing_while_dragged_is_gone() {
     // Moving the cluster (grabbed at two), or resizing at the seam of one and two.
     let drags = [

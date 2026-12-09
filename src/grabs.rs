@@ -704,12 +704,11 @@ impl PointerGrab<InfinityDesk> for DragGrab {
         // Released without moving: no pulse anymore.
         if pressed.is_some() {
             data.pulse = None;
-        } else if let Some(m) = members.first() {
+        } else if let Some((m, current)) = (members.iter())
+            // The grabbed window may have closed meanwhile: how far the others went.
+            .find_map(|m| Some((m, data.space.element_location(&m.window)?)))
+        {
             // Released while moving fast: snap now.
-            let current = data
-                .space
-                .element_location(&m.window)
-                .unwrap_or(m.initial_loc);
             let delta = cluster_delta(data, members, current - m.initial_loc, true);
             for m in members {
                 data.glide_window(&m.window, m.initial_loc + delta);
