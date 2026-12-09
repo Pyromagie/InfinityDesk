@@ -2358,6 +2358,31 @@ fn config_modules_are_found_and_watched() {
 }
 
 #[test]
+fn unfinished_requests_are_dropped() {
+    let desk = Desk::start("");
+    let files = || {
+        std::fs::read_dir(format!("/proc/{}/fd", desk.child.id()))
+            .unwrap()
+            .count()
+    };
+    // Events keep coming for as long as one listens.
+    let events = desk.watch();
+    events.next();
+    let before = files();
+    // Connected, but the request never ends.
+    let silent: Vec<_> = (0..5)
+        .map(|_| std::os::unix::net::UnixStream::connect(&desk.socket).unwrap())
+        .collect();
+    desk.eval("return 1");
+    assert_eq!(files(), before + 5);
+    std::thread::sleep(Duration::from_millis(3500));
+    assert_eq!(files(), before);
+    drop(silent);
+    Client::connect(&desk).open("one", "One");
+    while !events.next().contains("window.open") {}
+}
+
+#[test]
 fn menus_of_bars_stay_on_the_screen() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);

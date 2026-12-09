@@ -20,12 +20,18 @@ use std::{
     time::Duration,
 };
 
-use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
+use smithay::reexports::calloop::{
+    Interest, LoopHandle, Mode, PostAction,
+    generic::Generic,
+    timer::{TimeoutAction, Timer},
+};
 
 use crate::InfinityDesk;
 
 /// Longer requests are refused.
 const MAX_REQUEST: usize = 1 << 20;
+/// A request not complete by then is dropped (`msg` sends it at once).
+const REQUEST_TIME: Duration = Duration::from_secs(3);
 
 pub fn socket_path(wayland_socket: &OsStr) -> Option<PathBuf> {
     let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
@@ -93,6 +99,15 @@ fn serve(handle: &LoopHandle<'static, InfinityDesk>, stream: UnixStream) -> std:
         };
         answer(stream, reply);
         Ok(PostAction::Remove)
+    });
+    let token = inserted.map_err(|err| err.error)?;
+    // A connection that never finishes its request does not stay open for ever. (Removing it
+    // after it was answered does nothing.)
+    let handle2 = handle.clone();
+    let timer = Timer::from_duration(REQUEST_TIME);
+    let inserted = handle.insert_source(timer, move |_, _, _| {
+        handle2.remove(token);
+        TimeoutAction::Drop
     });
     inserted.map(|_| ()).map_err(|err| err.error.into())
 }
