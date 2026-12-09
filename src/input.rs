@@ -11,7 +11,7 @@ use smithay::{
         keyboard::{FilterResult, KeyboardSource, Keysym, Layout, ModifiersState},
         pointer::{AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent},
     },
-    reexports::wayland_server::Resource,
+    reexports::wayland_server::{Resource, protocol::wl_surface::WlSurface},
     utils::{Logical, Point, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// Mouse buttons (linux/input-event-codes.h).
-const BTN_LEFT: u32 = 0x110;
+pub const BTN_LEFT: u32 = 0x110;
 /// Zoom change per scrolled pixel (a mouse wheel notch is 15 px, about 14 %), times the
 /// `zoom_speed` from the config.
 const ZOOM_SPEED: f64 = 0.01;
@@ -302,12 +302,32 @@ impl InfinityDesk {
                 pointer.frame(self);
             }
 
+            InputEvent::TabletToolProximity { event, .. } => self.pen_proximity::<I>(event),
+            InputEvent::TabletToolAxis { event, .. } => {
+                drop(self.pen_moved::<I>(&event, event.time()))
+            }
+            InputEvent::TabletToolTip { event, .. } => self.pen_tip::<I>(event),
+            InputEvent::TabletToolButton { event, .. } => self.pen_button::<I>(event),
+            InputEvent::DeviceRemoved { device } => self.tablet_removed(&device),
+
             _ => {}
         }
     }
 
     /// A mouse button (or the tip of a pen that acts as the mouse, see `tablet.rs`).
     pub fn pointer_button(&mut self, button: u32, button_state: ButtonState, time: InputTime) {
+        self.button_with(button, button_state, time, true);
+    }
+
+    /// The same; the program under the pointer gets the button only if `deliver`. Whether
+    /// InfinityDesk took it itself (a menu, the overview, a drag of its own).
+    pub fn button_with(
+        &mut self,
+        button: u32,
+        button_state: ButtonState,
+        time: InputTime,
+        deliver: bool,
+    ) -> bool {
         let pointer = self.seat.get_pointer().unwrap();
         let keyboard = self.seat.get_keyboard().unwrap();
         let serial = SERIAL_COUNTER.next_serial();
@@ -345,7 +365,7 @@ impl InfinityDesk {
             }
             let canvas = self.monitor.canvas.screen_to_canvas(on_screen);
             self.pointer_moved(canvas, time);
-            return;
+            return true;
         }
         // Launchers and bars on top of everything just get the click.
         let upper = self.upper_layers();
@@ -370,7 +390,7 @@ impl InfinityDesk {
             let on_screen = self.monitor.canvas.canvas_to_screen(location);
             self.choose_in_overview(window);
             self.pointer_moved(self.monitor.canvas.screen_to_canvas(on_screen), time);
-            return;
+            return true;
         }
         // A fullscreen window just gets the click, nothing on the canvas can be grabbed.
         let fullscreen = self.monitor.fullscreen.is_some();
@@ -443,6 +463,11 @@ impl InfinityDesk {
             }
         }
 
+        // A pen on a program that understands pens: the program gets the tip on its own, but
+        // a drag of InfinityDesk's own still needs it.
+        if !deliver && !pointer.is_grabbed() {
+            return false;
+        }
         // Pressed on a bar or the lock (unzoomed): remember where it is on the screen.
         if button_state == ButtonState::Pressed && !pointer.is_grabbed() {
             let all = [Layer::Overlay, Layer::Top, Layer::Bottom, Layer::Background];
@@ -473,6 +498,7 @@ impl InfinityDesk {
             let screen = self.pointer_screen;
             self.pointer_moved(self.monitor.canvas.screen_to_canvas(screen), time);
         }
+        pointer.is_grabbed()
     }
 
     /// Runs a shortcut's action. Window actions work on the window with the keyboard focus,
@@ -561,7 +587,12 @@ impl InfinityDesk {
     }
 
     /// Moves the pointer to a canvas position and updates what is under it.
-    pub fn pointer_moved(&mut self, pos: Point<f64, Logical>, time: InputTime) {
+    /// Returns the surface now under the pointer (with its place on the canvas).
+    pub fn pointer_moved(
+        &mut self,
+        pos: Point<f64, Logical>,
+        time: InputTime,
+    ) -> Option<(WlSurface, Point<f64, Logical>)> {
         self.pointer_screen = self.monitor.canvas.canvas_to_screen(pos);
         let pointer = self.seat.get_pointer().unwrap();
         let mut under = self.surface_under(pos);
@@ -604,6 +635,7 @@ impl InfinityDesk {
             };
             self.set_resize_hint(hint, mods.shift);
         }
+        under
     }
 }
 

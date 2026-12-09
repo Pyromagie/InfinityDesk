@@ -5,9 +5,12 @@ use std::path::PathBuf;
 
 use smithay::{
     backend::input::{
-        Axis, AxisRelativeDirection, AxisSource, ButtonState, Device, DeviceCapability, Event,
-        InputBackend, InputEvent, InputTime, KeyState, KeyboardKeyEvent, Keycode, PointerAxisEvent,
-        PointerButtonEvent, PointerMotionEvent, UnusedEvent,
+        AbsolutePositionEvent, Axis, AxisRelativeDirection, AxisSource, ButtonState, Device,
+        DeviceCapability, Event, InputBackend, InputEvent, InputTime, KeyState, KeyboardKeyEvent,
+        Keycode, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, ProximityState,
+        TabletToolAxisEvent, TabletToolButtonEvent, TabletToolCapabilities, TabletToolDescriptor,
+        TabletToolEvent, TabletToolProximityEvent, TabletToolTipEvent, TabletToolTipState,
+        TabletToolType, UnusedEvent,
     },
     utils::{Logical, Point},
 };
@@ -18,6 +21,8 @@ impl InfinityDesk {
     /// One or more events, separated by `;`:
     /// - `move <dx> <dy>` (pixels on the screen), `scroll <x> <y>` (notches)
     /// - `button <left|right> <down|up>`, `key <code> <down|up>` (linux/input-event-codes.h)
+    /// - `pen <in|out|move|down|up|button-down|button-up> <x> <y>`: a pen on a tablet that covers
+    ///   the screen, at x, y on the screen (`down` with half the pressure)
     /// - `plug <name>`, `unplug <name>`: a monitor is connected or disconnected
     pub fn test_input(&mut self, events: &str) -> Result<String, String> {
         for text in events.split(';') {
@@ -71,6 +76,19 @@ fn parse(text: &str) -> Option<InputEvent<TestInput>> {
                 down: down(state)?,
             },
         },
+        ["pen", what, x, y] => {
+            let event = Pen {
+                what: what.to_string(),
+                at: point(x, y)?,
+            };
+            match what {
+                "in" | "out" => InputEvent::TabletToolProximity { event },
+                "move" => InputEvent::TabletToolAxis { event },
+                "down" | "up" => InputEvent::TabletToolTip { event },
+                "button-down" | "button-up" => InputEvent::TabletToolButton { event },
+                _ => return None,
+            }
+        }
         _ => return None,
     })
 }
@@ -97,10 +115,10 @@ impl InputBackend for TestInput {
     type TouchMotionEvent = UnusedEvent;
     type TouchCancelEvent = UnusedEvent;
     type TouchFrameEvent = UnusedEvent;
-    type TabletToolAxisEvent = UnusedEvent;
-    type TabletToolProximityEvent = UnusedEvent;
-    type TabletToolTipEvent = UnusedEvent;
-    type TabletToolButtonEvent = UnusedEvent;
+    type TabletToolAxisEvent = Pen;
+    type TabletToolProximityEvent = Pen;
+    type TabletToolTipEvent = Pen;
+    type TabletToolButtonEvent = Pen;
     type SwitchToggleEvent = UnusedEvent;
     type SpecialEvent = ();
 }
@@ -143,6 +161,10 @@ struct Key {
     code: u32,
     down: bool,
 }
+struct Pen {
+    what: String,
+    at: Point<f64, Logical>,
+}
 
 macro_rules! event {
     ($($name:ident)*) => {$(
@@ -157,7 +179,7 @@ macro_rules! event {
         }
     )*};
 }
-event!(Motion Scroll Button Key);
+event!(Motion Scroll Button Key Pen);
 
 impl PointerMotionEvent<TestInput> for Motion {
     fn delta_x(&self) -> f64 {
@@ -226,5 +248,141 @@ impl KeyboardKeyEvent<TestInput> for Key {
 
     fn count(&self) -> u32 {
         1
+    }
+}
+
+impl AbsolutePositionEvent<TestInput> for Pen {
+    fn x(&self) -> f64 {
+        self.at.x
+    }
+
+    fn y(&self) -> f64 {
+        self.at.y
+    }
+
+    // Already on the screen.
+    fn x_transformed(&self, _width: i32) -> f64 {
+        self.at.x
+    }
+
+    fn y_transformed(&self, _height: i32) -> f64 {
+        self.at.y
+    }
+}
+
+impl TabletToolEvent<TestInput> for Pen {
+    fn tool(&self) -> TabletToolDescriptor {
+        TabletToolDescriptor {
+            tool_type: TabletToolType::Pen,
+            hardware_serial: 1,
+            hardware_id_wacom: 1,
+            capabilities: TabletToolCapabilities::PRESSURE,
+        }
+    }
+
+    fn delta_x(&self) -> f64 {
+        0.0
+    }
+
+    fn delta_y(&self) -> f64 {
+        0.0
+    }
+
+    fn distance(&self) -> f64 {
+        0.0
+    }
+
+    fn distance_has_changed(&self) -> bool {
+        false
+    }
+
+    fn pressure(&self) -> f64 {
+        0.5
+    }
+
+    fn pressure_has_changed(&self) -> bool {
+        self.what == "down"
+    }
+
+    fn slider_position(&self) -> f64 {
+        0.0
+    }
+
+    fn slider_has_changed(&self) -> bool {
+        false
+    }
+
+    fn tilt_x(&self) -> f64 {
+        0.0
+    }
+
+    fn tilt_x_has_changed(&self) -> bool {
+        false
+    }
+
+    fn tilt_y(&self) -> f64 {
+        0.0
+    }
+
+    fn tilt_y_has_changed(&self) -> bool {
+        false
+    }
+
+    fn rotation(&self) -> f64 {
+        0.0
+    }
+
+    fn rotation_has_changed(&self) -> bool {
+        false
+    }
+
+    fn wheel_delta(&self) -> f64 {
+        0.0
+    }
+
+    fn wheel_delta_discrete(&self) -> i32 {
+        0
+    }
+
+    fn wheel_has_changed(&self) -> bool {
+        false
+    }
+}
+
+impl TabletToolAxisEvent<TestInput> for Pen {}
+
+impl TabletToolProximityEvent<TestInput> for Pen {
+    fn state(&self) -> ProximityState {
+        match self.what.as_str() {
+            "in" => ProximityState::In,
+            _ => ProximityState::Out,
+        }
+    }
+}
+
+impl TabletToolTipEvent<TestInput> for Pen {
+    fn tip_state(&self) -> TabletToolTipState {
+        match self.what.as_str() {
+            "down" => TabletToolTipState::Down,
+            _ => TabletToolTipState::Up,
+        }
+    }
+}
+
+/// The lower button on the pen (BTN_STYLUS).
+impl TabletToolButtonEvent<TestInput> for Pen {
+    fn button(&self) -> u32 {
+        0x14b
+    }
+
+    fn seat_button_count(&self) -> u32 {
+        1
+    }
+
+    fn button_state(&self) -> ButtonState {
+        match self.what.as_str() {
+            "button-down" => ButtonState::Pressed,
+            _ => ButtonState::Released,
+        }
     }
 }

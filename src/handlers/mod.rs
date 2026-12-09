@@ -214,7 +214,7 @@ impl InfinityDesk {
     }
 }
 
-/// Only so programs can pick the pointer image by name (cursor-shape); no tablets yet.
+/// Pens on graphics tablets (see tablet.rs); also needed for cursor-shape.
 impl TabletSeatHandler for InfinityDesk {
     type ToolFocus = WlSurface;
 }

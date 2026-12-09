@@ -94,6 +94,7 @@ use smithay::{
         },
         shm::ShmState,
         socket::ListeningSocketSource,
+        tablet_manager::TabletManagerState,
         text_input::TextInputManagerState,
         viewporter::ViewporterState,
         virtual_keyboard::VirtualKeyboardManagerState,
@@ -150,6 +151,9 @@ pub struct InfinityDesk {
     /// A bar or the lock a button was pressed on, with where it is on the screen: it keeps the
     /// pointer while the button is held (see `pointer_moved`).
     pub held_unzoomed: Option<(WlSurface, Point<f64, Logical>)>,
+    /// The program a pen touches (tip down): it keeps the pen until the tip lifts, like a mouse
+    /// button held (with its place on the canvas).
+    pub pen_held: Option<(WlSurface, Point<f64, Logical>)>,
     /// The pointer image the app under the pointer asks for.
     pub client_cursor: CursorImageStatus,
     /// The screen, GPU and input devices when running standalone (`None`: nested).
@@ -284,6 +288,8 @@ impl InfinityDesk {
         InputMethodManagerState::new::<Self, _>(&dh, trusted);
         // Programs pick the pointer image by name, e.g. the hand over a link.
         CursorShapeManagerState::new::<Self>(&dh);
+        // Graphics tablets: pens with pressure and tilt (see tablet.rs).
+        TabletManagerState::new::<Self>(&dh);
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
         IdleInhibitManagerState::new::<Self>(&dh);
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, trusted);
@@ -338,6 +344,7 @@ impl InfinityDesk {
             cursor: CursorIcon::Default,
             pointer_screen: (0.0, 0.0).into(),
             held_unzoomed: None,
+            pen_held: None,
             client_cursor: CursorImageStatus::default_named(),
             udev: None,
             headless: false,

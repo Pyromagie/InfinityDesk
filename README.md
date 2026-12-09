@@ -206,6 +206,10 @@ cargo run --release -- -c firefox    # with a program inside
   an overview that zooms out until all windows fit, and Alt + Tab through the recently used
   windows
 - **Touchpad gestures:** pinch to zoom, three fingers to pan, four fingers for the overview
+- **Graphics tablets** (standalone): drawing programs (Krita, GIMP, most GTK and Qt programs)
+  get the pen with pressure and tilt and keep it until the tip lifts; for other programs the
+  pen is the mouse (tip: left, pen buttons: right and middle). The pointer follows the pen on
+  its monitor, and Mod + pen drags windows like the mouse
 - **Animations:** when a command moves the view or windows (keyboard, templates, fullscreen,
   resize), they glide there instead of jumping
 - **Lua configuration** with live reload: keyboard, touchpad, mouse, canvas, gaps, snapping,
@@ -505,6 +509,7 @@ from `desk.cursor` in the config, else from `XCURSOR_THEME` and `XCURSOR_SIZE`.
 | `src/navigate.rs` | Keyboard navigation and the overview (direction search tested)|
 | `src/grabs.rs`    | Pointer drags: move, detach, resize, select, pan              |
 | `src/input.rs`    | Keyboard shortcuts and mouse handling                         |
+| `src/tablet.rs`   | Graphics tablets: the pen for drawing programs or as the mouse|
 | `src/render.rs`   | What gets drawn: windows, layers, dot grid, outlines          |
 | `src/state.rs`    | Compositor state                                              |
 | `src/focus.rs`    | Who gets the keyboard                                         |
@@ -515,7 +520,7 @@ from `desk.cursor` in the config, else from `XCURSOR_THEME` and `XCURSOR_SIZE`.
 | `src/winit.rs`    | Nested backend                                                |
 | `src/udev.rs`     | Standalone backend: screen, GPU, input devices, consoles      |
 | `src/headless.rs` | Without a screen, for the end-to-end tests                    |
-| `src/test_input.rs` | Made-up mouse and keyboard for these tests                  |
+| `src/test_input.rs` | Made-up mouse, keyboard and pen for these tests             |
 | `src/cursor.rs`   | The pointer image (standalone)                                |
 | `src/xwayland.rs` | X11 programs through xwayland-satellite                       |
 | `src/handlers/`   | Wayland protocol handlers                                     |

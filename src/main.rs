@@ -24,6 +24,7 @@ mod resize;
 mod screencopy;
 mod script;
 mod state;
+mod tablet;
 mod test_input;
 mod udev;
 mod winit;

@@ -23,7 +23,7 @@ use std::{
 };
 
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
+    Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
     protocol::{
         wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry,
         wl_seat, wl_shm, wl_shm_pool, wl_surface,
@@ -34,6 +34,12 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
     zwp_keyboard_shortcuts_inhibitor_v1::{
         self, ZwpKeyboardShortcutsInhibitorV1 as ShortcutsInhibitor,
     },
+};
+use wayland_protocols::wp::tablet::zv2::client::{
+    zwp_tablet_manager_v2::ZwpTabletManagerV2,
+    zwp_tablet_seat_v2::{self, ZwpTabletSeatV2},
+    zwp_tablet_tool_v2::{self, ZwpTabletToolV2},
+    zwp_tablet_v2::ZwpTabletV2,
 };
 use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3::ZwpTextInputManagerV3,
@@ -350,6 +356,11 @@ struct Windows {
     monitor_settings: Option<zwlr_output_manager_v1::ZwlrOutputManagerV1>,
     heads: Vec<HeadInfo>,
     wl_pointer: Option<wl_pointer::WlPointer>,
+    /// The mouse buttons it got (code, pressed).
+    buttons: Vec<(u32, bool)>,
+    /// Like a drawing program: what it heard from the pen (see `use_pen`).
+    tablets: Option<ZwpTabletManagerV2>,
+    pen: Vec<String>,
     /// Like a game: where the pointer is on its surface, the plain movements it got, and whether
     /// it holds the pointer.
     pointer_at: (f64, f64),
@@ -595,6 +606,14 @@ impl Client {
         self.windows.idle
     }
 
+    /// Understands pens from now on, like a drawing program.
+    fn use_pen(&mut self) {
+        let w = &self.windows;
+        let seat = w.seat.as_ref().unwrap();
+        (w.tablets.as_ref().unwrap()).get_tablet_seat(seat, &self.queue.handle(), ());
+        self.sync();
+    }
+
     /// Watches the windows of all programs, like a dock.
     fn watch_windows(&mut self) -> ZwlrForeignToplevelManagerV1 {
         let (registry, name) = self.windows.window_list.as_ref().unwrap();
@@ -759,6 +778,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "zwp_idle_inhibit_manager_v1" => {
                     state.inhibit_manager = Some(registry.bind(name, 1, qh, ()));
                 }
+                "zwp_tablet_manager_v2" => state.tablets = Some(registry.bind(name, 1, qh, ())),
                 "wl_output" => state.outputs.push(registry.bind(name, 1, qh, ())),
                 "wl_seat" => {
                     let seat: wl_seat::WlSeat = registry.bind(name, 1, qh, ());
@@ -821,6 +841,14 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Windows {
                 ..
             } => state.pointer_at = (surface_x, surface_y),
             wl_pointer::Event::Leave { .. } => state.pointer = None,
+            wl_pointer::Event::Button {
+                button,
+                state: pressed,
+                ..
+            } => (state.buttons).push((
+                button,
+                pressed == WEnum::Value(wl_pointer::ButtonState::Pressed),
+            )),
             _ => {}
         }
     }
@@ -928,6 +956,49 @@ impl Dispatch<zwlr_output_manager_v1::ZwlrOutputManagerV1, ()> for Windows {
     wayland_client::event_created_child!(Windows, zwlr_output_manager_v1::ZwlrOutputManagerV1, [
         zwlr_output_manager_v1::EVT_HEAD_OPCODE => (zwlr_output_head_v1::ZwlrOutputHeadV1, ()),
     ]);
+}
+
+delegate_noop!(Windows: ignore ZwpTabletManagerV2);
+delegate_noop!(Windows: ignore ZwpTabletV2);
+
+impl Dispatch<ZwpTabletSeatV2, ()> for Windows {
+    fn event(
+        _: &mut Self,
+        _: &ZwpTabletSeatV2,
+        _: zwp_tablet_seat_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+
+    wayland_client::event_created_child!(Windows, ZwpTabletSeatV2, [
+        zwp_tablet_seat_v2::EVT_TABLET_ADDED_OPCODE => (ZwpTabletV2, ()),
+        zwp_tablet_seat_v2::EVT_TOOL_ADDED_OPCODE => (ZwpTabletToolV2, ()),
+    ]);
+}
+
+impl Dispatch<ZwpTabletToolV2, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &ZwpTabletToolV2,
+        event: zwp_tablet_tool_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use zwp_tablet_tool_v2::Event;
+        state.pen.push(match event {
+            Event::ProximityIn { .. } => "in".into(),
+            Event::ProximityOut => "out".into(),
+            Event::Down { .. } => "down".into(),
+            Event::Up => "up".into(),
+            Event::Motion { x, y } => format!("motion {x} {y}"),
+            Event::Pressure { pressure } => format!("pressure {pressure}"),
+            Event::Button { button, .. } => format!("button {button:#x}"),
+            _ => return,
+        });
+    }
 }
 
 impl Dispatch<zwlr_output_head_v1::ZwlrOutputHeadV1, ()> for Windows {
@@ -2397,6 +2468,28 @@ fn a_bar_held_when_the_lock_comes_loses_the_pointer() {
 }
 
 #[test]
+fn a_pen_held_when_the_lock_comes_leaves_the_program() {
+    let desk = Desk::start("");
+    let mut paint = Client::connect(&desk);
+    paint.use_pen();
+    paint.open("paint", "Paint");
+    paint.sync();
+    let (x, y) = on_screen(&desk, "paint", 100, 50);
+    desk.input(&format!("pen in {x} {y}; pen down {x} {y}"));
+    let mut locker = Client::connect(&desk);
+    locker.lock();
+    paint.sync();
+    paint.windows.pen.clear();
+    desk.input(&format!("pen move {} {y}", x + 10));
+    paint.sync();
+    assert!(
+        paint.windows.pen.ends_with(&["up".into(), "out".into()]),
+        "{:?}",
+        paint.windows.pen
+    );
+}
+
+#[test]
 fn started_programs_leave_no_waiting_threads() {
     let desk = Desk::start("");
     let threads = || {
@@ -3327,4 +3420,99 @@ fn a_window_closing_while_dragged_is_gone() {
         client.sync();
         assert_eq!(desk.eval("return #desk.windows()"), ["1"], "{drag}");
     }
+}
+
+/// Where `(dx, dy)` inside the window of `app_id` is on the screen.
+fn on_screen(desk: &Desk, app_id: &str, dx: i64, dy: i64) -> (i64, i64) {
+    let p = desk.numbers(&format!(
+        "local w, v = find('{app_id}'), desk.outputs()[1].view \
+         return math.floor((w.x + {dx} - v.x) * v.zoom), math.floor((w.y + {dy} - v.y) * v.zoom)"
+    ));
+    (p[0], p[1])
+}
+
+#[test]
+fn programs_that_know_pens_get_the_pen() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut paint = Client::connect(&desk);
+    paint.use_pen();
+    paint.open("paint", "Paint");
+    let mut other = Client::connect(&desk);
+    other.open("other", "Other");
+    other.sync();
+    let (x, y) = on_screen(&desk, "paint", 100, 50);
+    let (ox, oy) = on_screen(&desk, "other", 100, 50);
+    // Drawn over into the other window: paint keeps the pen until the tip lifts.
+    desk.input(&format!(
+        "pen in {x} {y}; pen down {x} {y}; pen move {ox} {oy}; pen up {ox} {oy}; pen move {ox} {oy}"
+    ));
+    paint.sync();
+    let pen = &paint.windows.pen;
+    let at = |e: &str| {
+        pen.iter()
+            .position(|p| p == e)
+            .unwrap_or_else(|| panic!("{e}: {pen:?}"))
+    };
+    let far = format!("motion {} {}", 100 + ox - x, 50 + oy - y);
+    assert!(at("in") < at("pressure 32767") && at("pressure 32767") < at("down"));
+    assert!(at("motion 100 50") < at("down") && at("down") < at(&far) && at(&far) < at("up"));
+    assert!(
+        at("up") < at("out"),
+        "the pen leaves paint once the tip lifts: {pen:?}"
+    );
+    assert!(paint.windows.buttons.is_empty(), "no mouse click as well");
+    assert!(paint.has_keyboard(0));
+    other.sync();
+    assert!(other.windows.buttons.is_empty() && other.windows.pointer.is_some());
+}
+
+#[test]
+fn the_pen_is_the_mouse_for_other_programs() {
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.sync();
+    let (x, y) = on_screen(&desk, "one", 100, 50);
+    desk.input(&format!(
+        "pen in {x} {y}; pen down {x} {y}; pen up {x} {y}; \
+         pen button-down {x} {y}; pen button-up {x} {y}; pen out {x} {y}"
+    ));
+    client.sync();
+    let w = &client.windows;
+    assert_eq!(w.pointer_at, (100.0, 50.0));
+    let clicks = [(0x110, true), (0x110, false), (0x111, true), (0x111, false)];
+    assert_eq!(w.buttons, clicks, "tip left, lower button right");
+    assert!(w.pen.is_empty());
+}
+
+#[test]
+fn the_pen_drags_windows_with_mod() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut paint = Client::connect(&desk);
+    paint.use_pen();
+    paint.open("paint", "Paint");
+    paint.sync();
+    let before = desk.rect("paint");
+    let (x, y) = on_screen(&desk, "paint", 100, 50);
+    desk.input(&format!(
+        "key {MOD} down; pen in {x} {y}; pen down {x} {y}; pen move {} {}; pen move {} {}; \
+         pen up {} {}; key {MOD} up",
+        x + 50,
+        y + 20,
+        x + 100,
+        y + 40,
+        x + 100,
+        y + 40
+    ));
+    assert_eq!(desk.rect("paint")[..2], [before[0] + 100, before[1] + 40]);
+    // Lifted, the window stays.
+    desk.input(&format!("pen move {} {}", x + 300, y + 40));
+    assert_eq!(desk.rect("paint")[..2], [before[0] + 100, before[1] + 40]);
+    paint.sync();
+    // While InfinityDesk drags, paint has no pen at all.
+    let pen = &paint.windows.pen;
+    assert!(
+        pen.contains(&"out".into()) && !pen.contains(&"down".into()),
+        "{pen:?}"
+    );
 }
