@@ -19,6 +19,7 @@ use smithay::{
         Seat, SeatHandler, SeatState,
         dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
         pointer::{CursorImageStatus, Focus},
+        tablet::TabletSeatHandler,
     },
     output::Output,
     reexports::{
@@ -79,6 +80,11 @@ impl SeatHandler for InfinityDesk {
         set_data_device_focus(dh, seat, client.clone());
         set_primary_focus(dh, seat, client);
     }
+}
+
+/// Only so programs can pick the pointer image by name (cursor-shape); no tablets yet.
+impl TabletSeatHandler for InfinityDesk {
+    type ToolFocus = WlSurface;
 }
 
 impl PointerConstraintsHandler for InfinityDesk {}

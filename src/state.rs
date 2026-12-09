@@ -58,6 +58,7 @@ use smithay::{
     utils::{Logical, Point, Rectangle},
     wayland::{
         compositor::{CompositorClientState, CompositorState},
+        cursor_shape::CursorShapeManagerState,
         dmabuf::DmabufState,
         fractional_scale::FractionalScaleManagerState,
         idle_inhibit::IdleInhibitManagerState,
@@ -218,6 +219,8 @@ impl InfinityDesk {
         );
         dh.create_global::<Self, ZwlrGammaControlManagerV1, _>(1, GammaData);
         let activation_state = XdgActivationState::new::<Self>(&dh);
+        // Programs pick the pointer image by name, e.g. the hand over a link.
+        CursorShapeManagerState::new::<Self>(&dh);
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
         IdleInhibitManagerState::new::<Self>(&dh);
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, trusted);
