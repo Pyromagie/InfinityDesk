@@ -194,6 +194,8 @@ pub struct InfinityDesk {
     pub typing_keymap: Option<smithay::input::keyboard::KeymapFileId>,
     /// Where the key being handled comes from: the real keyboard or a program that types.
     pub key_source: smithay::input::keyboard::KeyboardSource,
+    /// Windows that want attention (asked for the focus without being allowed to).
+    pub urgent: Vec<Window>,
     /// Programs asking for all keys.
     pub shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
     /// Programs hand on the focus.
@@ -341,6 +343,7 @@ impl InfinityDesk {
             activation_state,
             shortcuts_inhibit_state,
             typing_keymap: None,
+            urgent: Vec::new(),
             key_source: smithay::input::keyboard::KeyboardSource::MAIN,
             dmabuf_state: DmabufState::new(),
             seat,
@@ -597,6 +600,10 @@ impl InfinityDesk {
         self.active = Some(window.clone());
         if changed {
             self.emit("window.focus", &[window], None);
+        }
+        if let Some(i) = self.urgent.iter().position(|w| w == window) {
+            self.urgent.remove(i);
+            self.emit("window.urgent", &[window], Some(false));
         }
         // While switching with Alt+Tab, the order is kept until the choice is made.
         if self.switching.is_none() {

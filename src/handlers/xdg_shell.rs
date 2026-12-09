@@ -71,6 +71,7 @@ impl XdgShellHandler for InfinityDesk {
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
             self.emit("window.close", &[&window], None);
             self.selected.retain(|w| w != &window);
+            self.urgent.retain(|w| w != &window);
             self.resizing.remove(&window);
             self.resize_hint.retain(|(w, _)| w != &window);
             self.clusters.remove(&window);

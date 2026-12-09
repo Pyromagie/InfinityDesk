@@ -236,21 +236,12 @@ impl XdgActivationHandler for InfinityDesk {
     }
 
     /// Only with a recent input of the program that has the keyboard, so programs cannot steal
-    /// the focus on their own.
+    /// the focus on their own. Other tokens only mark the window as wanting attention.
     fn token_created(&mut self, _: XdgActivationToken, data: XdgActivationTokenData) -> bool {
-        let Some((serial, seat)) = data.serial else {
-            return false;
-        };
-        let keyboard = self.seat.get_keyboard().unwrap();
-        let ours = Seat::from_resource(&seat).is_some_and(|s| s == self.seat);
-        // The program asking has the keyboard itself (a made-up serial proves nothing).
-        let focused = keyboard
-            .current_focus()
-            .and_then(|s| s.client())
-            .map(|c| c.id());
-        let has_keyboard = focused.is_some() && focused == data.client_id;
-        ours && has_keyboard
-            && (keyboard.last_enter()).is_some_and(|enter| serial.is_no_older_than(&enter))
+        if self.may_hand_on_focus(&data) {
+            data.user_data.insert_if_missing(|| MayFocus);
+        }
+        true
     }
 
     fn request_activation(
@@ -259,11 +250,38 @@ impl XdgActivationHandler for InfinityDesk {
         data: XdgActivationTokenData,
         surface: WlSurface,
     ) {
-        // Nothing happens behind the screen lock.
-        let recent = data.timestamp.elapsed() < ACTIVATION_TIME && self.lock.is_none();
-        if let Some(window) = self.window_for_surface(&surface).filter(|_| recent) {
+        let Some(window) = self.window_for_surface(&surface) else {
+            return;
+        };
+        let may = data.user_data.get::<MayFocus>().is_some();
+        // Nothing moves behind the screen lock.
+        if may && data.timestamp.elapsed() < ACTIVATION_TIME && self.lock.is_none() {
             self.go_to_window(&window);
+        } else if self.active.as_ref() != Some(&window) && !self.urgent.contains(&window) {
+            self.urgent.push(window.clone());
+            self.emit("window.urgent", &[&window], Some(true));
         }
+    }
+}
+
+/// Marks a token made with a recent input of the program that has the keyboard.
+struct MayFocus;
+
+impl InfinityDesk {
+    fn may_hand_on_focus(&self, data: &XdgActivationTokenData) -> bool {
+        let Some((serial, seat)) = &data.serial else {
+            return false;
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let ours = Seat::from_resource(seat).is_some_and(|s| s == self.seat);
+        // The program asking has the keyboard itself (a made-up serial proves nothing).
+        let focused = keyboard
+            .current_focus()
+            .and_then(|s| s.client())
+            .map(|c| c.id());
+        let has_keyboard = focused.is_some() && focused == data.client_id;
+        ours && has_keyboard
+            && (keyboard.last_enter()).is_some_and(|enter| serial.is_no_older_than(&enter))
     }
 }
 

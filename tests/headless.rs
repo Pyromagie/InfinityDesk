@@ -2272,9 +2272,13 @@ fn the_program_with_the_keyboard_can_hand_on_the_focus() {
     let made_up = browser.token(true);
     browser.activate(0, made_up);
     assert_eq!(focused(), [r#""terminal""#]);
+    // It wants attention instead (bars can show it), until it has the focus.
+    let urgent = || desk.eval("return find('browser').urgent");
+    assert_eq!(urgent(), ["true"]);
     let token = terminal.token(true);
     browser.activate(0, token);
     assert_eq!(focused(), [r#""browser""#]);
+    assert_eq!(urgent(), ["false"]);
 }
 
 #[test]

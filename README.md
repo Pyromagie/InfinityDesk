@@ -153,7 +153,8 @@ cargo run --release -- -c firefox    # with a program inside
   a monitor or a part of it; while the screen is locked, only the lock is seen
 - **Night light** with wlsunset, the Dux Shell and the like (wlr-gamma-control; standalone only)
 - **Focus requests** (xdg-activation): a program with the keyboard can hand it on, e.g. a terminal
-  to the browser that opens a link; programs cannot steal the focus on their own
+  to the browser that opens a link; programs cannot steal the focus on their own. Others only
+  mark their window as wanting attention (`urgent`, event `window.urgent`, for bars)
 - **All keys for one program** (keyboard-shortcuts-inhibit): a virtual machine or remote desktop
   gets the shortcuts too while it has the keyboard; Mod + Escape takes them back, or gives them again
   (programs in a sandbox only get them this way)
@@ -376,7 +377,7 @@ desk.bind("Mod+G", function()
   desk.run(desk.spawn("kitty"))
   desk.run(desk.center)
 end)
--- A window is a table { id, app_id, title, x, y, width, height, focused, fullscreen }
+-- A window is a table { id, app_id, title, x, y, width, height, focused, fullscreen, urgent }
 -- (x, y: its top-left corner on the canvas).
 local id = desk.on("window.open", function(w)
   if w.app_id == "mpv" then desk.run(desk.fullscreen) end
@@ -400,7 +401,7 @@ end)
 -- These and desk.run work only inside functions given to desk.on and desk.bind.
 -- Events and what the function gets: window.open (w), window.close (w), window.focus (w, or
 -- nothing when no window is active), window.title (w; title or app_id changed),
--- window.fullscreen (w, on), cluster.dock (w, w), cluster.undock (w), view.overview (on),
+-- window.fullscreen (w, on), window.urgent (w, on; it wants attention), cluster.dock (w, w), cluster.undock (w), view.overview (on),
 -- output.changed (; monitors connected, disconnected or with other settings),
 -- config.reloaded (), desk.start ()
 ```

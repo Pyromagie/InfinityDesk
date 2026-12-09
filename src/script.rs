@@ -25,12 +25,13 @@ use crate::{
 };
 
 /// The events scripts can react to, and what their function gets.
-pub const EVENTS: [&str; 11] = [
+pub const EVENTS: [&str; 12] = [
     "window.open",       // (window)
     "window.close",      // (window)
     "window.focus",      // (window), or nothing when no window is active any more
     "window.title",      // (window): its title or app_id changed
     "window.fullscreen", // (window, on)
+    "window.urgent",     // (window, on): it wants attention, or not any more
     "cluster.dock",      // (window, window): the two docked to each other
     "cluster.undock",    // (window): pulled out of its cluster
     "view.overview",     // (on)
@@ -101,7 +102,7 @@ pub struct Event {
 }
 
 /// A window as scripts see it (a table `{ id, app_id, title, x, y, width, height, focused,
-/// fullscreen }`), taken when the event happened.
+/// fullscreen, urgent }`), taken when the event happened.
 struct WindowInfo {
     id: u64,
     app_id: String,
@@ -110,6 +111,7 @@ struct WindowInfo {
     rect: Rect,
     focused: bool,
     fullscreen: bool,
+    urgent: bool,
 }
 
 /// A window's number for scripts, the same as long as it is open.
@@ -135,6 +137,7 @@ impl WindowInfo {
         t.set("height", self.rect.size.h)?;
         t.set("focused", self.focused)?;
         t.set("fullscreen", self.fullscreen)?;
+        t.set("urgent", self.urgent)?;
         Ok(t)
     }
 
@@ -147,8 +150,8 @@ impl WindowInfo {
         let (loc, size) = (self.rect.loc, self.rect.size);
         let _ = write!(
             out,
-            ",\"x\":{},\"y\":{},\"width\":{},\"height\":{},\"focused\":{},\"fullscreen\":{}}}",
-            loc.x, loc.y, size.w, size.h, self.focused, self.fullscreen
+            ",\"x\":{},\"y\":{},\"width\":{},\"height\":{},\"focused\":{},\"fullscreen\":{},\"urgent\":{}}}",
+            loc.x, loc.y, size.w, size.h, self.focused, self.fullscreen, self.urgent
         );
     }
 }
@@ -234,6 +237,7 @@ impl InfinityDesk {
             rect: self.target_rect(window).unwrap_or_default(),
             focused: self.active.as_ref() == Some(window),
             fullscreen: self.fullscreen_monitor(window).is_some(),
+            urgent: self.urgent.contains(window),
         }
     }
 
@@ -542,13 +546,14 @@ mod tests {
             rect: Rect::new((-10, 20).into(), (300, 400).into()),
             focused: true,
             fullscreen: false,
+            urgent: false,
         };
         let event = Event {
             name: "window.fullscreen",
             windows: vec![window],
             on: Some(true),
         };
-        let line = r#"{"event":"window.fullscreen","windows":[{"id":3,"app_id":"kitty","title":"say \"hi\"","x":-10,"y":20,"width":300,"height":400,"focused":true,"fullscreen":false}],"on":true}"#;
+        let line = r#"{"event":"window.fullscreen","windows":[{"id":3,"app_id":"kitty","title":"say \"hi\"","x":-10,"y":20,"width":300,"height":400,"focused":true,"fullscreen":false,"urgent":false}],"on":true}"#;
         assert_eq!(event.json(), format!("{line}\n"));
         let event = Event {
             name: "config.reloaded",
