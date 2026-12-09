@@ -56,6 +56,11 @@ impl<K: Eq + Hash + Clone> Clusters<K> {
         members
     }
 
+    /// The windows docked to `k` directly.
+    pub fn neighbors(&self, k: &K) -> Vec<K> {
+        (self.links.get(k).into_iter().flatten()).cloned().collect()
+    }
+
     /// Docks `a` and `b` to each other, merging their clusters.
     pub fn join(&mut self, a: &K, b: &K) {
         if a != b {

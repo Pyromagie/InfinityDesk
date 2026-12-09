@@ -1329,7 +1329,7 @@ fn scripts_get_the_events_in_order() {
     client.close(1);
     let seen = desk.eval("return table.concat(seen, ' ')");
     let expected = "window.open:one window.focus:one window.open:two cluster.dock:two \
-        window.focus:two window.close:two window.focus:-";
+        window.focus:two window.close:two window.focus:one";
     assert_eq!(seen, [format!("\"{expected}\"")]);
 }
 
@@ -2624,4 +2624,43 @@ fn a_game_can_keep_the_pointer_on_its_window() {
     game.sync();
     assert_eq!(game.windows.pointer, Some(surface));
     assert_eq!(game.windows.pointer_at, (at.0, at.1 + 30.0));
+}
+
+#[test]
+fn closing_the_active_window_gives_the_keyboard_to_a_neighbor() {
+    let desk = Desk::start("desk.window_rule { match = { app_id = '^free$' }, dock = false }");
+    let mut app = Client::connect(&desk);
+    let focused = || desk.eval("local f = desk.focused(); return f and f.app_id");
+    let focus = |name: &str| desk.eval(&format!("desk.focus_window(find('{name}').id)"));
+    app.open("left", "Left");
+    app.open("right", "Right");
+    app.open("free", "Free");
+    // Used last: left, free, right. Closing left, its neighbor gets the keyboard.
+    for name in ["right", "free", "left"] {
+        focus(name);
+    }
+    app.close(0);
+    assert_eq!(focused(), [r#""right""#]);
+    assert!(app.has_keyboard(1));
+    // Without a neighbor: the window used before.
+    focus("free");
+    app.close(2);
+    assert_eq!(focused(), [r#""right""#]);
+    app.close(1);
+    assert_eq!(focused(), ["null"]);
+}
+
+#[test]
+fn of_two_neighbors_the_nearer_one_gets_the_keyboard() {
+    let desk = Desk::start("");
+    let mut app = Client::connect(&desk);
+    app.open("a", "A");
+    app.open("right", "Right");
+    desk.eval("desk.focus_window(find('a').id)");
+    // Right of "a" is taken: below it.
+    app.open("below", "Below");
+    desk.eval("desk.focus_window(find('a').id)");
+    // Half as wide as the screen and as high: the middle of the one to the right is nearer.
+    app.close(0);
+    assert_eq!(desk.eval("return desk.focused().app_id"), [r#""right""#]);
 }

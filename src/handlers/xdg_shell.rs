@@ -74,6 +74,13 @@ impl XdgShellHandler for InfinityDesk {
             self.urgent.retain(|w| w != &window);
             self.resizing.remove(&window);
             self.resize_hint.retain(|(w, _)| w != &window);
+            // The window docked to it nearest to its middle gets the keyboard if it had it.
+            let middle = |w: &Window| self.space.element_geometry(w).map(|r| r.loc + r.size / 2);
+            let closed = middle(&window).unwrap_or_default();
+            let next = (self.clusters.neighbors(&window).into_iter())
+                .filter_map(|n| Some((middle(&n)? - closed, n)))
+                .min_by_key(|(d, _)| d.x.pow(2) + d.y.pow(2))
+                .map(|(_, n)| n);
             self.clusters.remove(&window);
             if (self.resize_glide.as_ref()).is_some_and(|g| g.toggle.windows.contains(&window)) {
                 self.resize_glide = None;
@@ -86,8 +93,15 @@ impl XdgShellHandler for InfinityDesk {
             self.forget_recent(&window);
             self.space.unmap_elem(&window);
             if self.active.as_ref() == Some(&window) {
-                self.active = None;
-                self.emit("window.focus", &[], None);
+                // Without a neighbor, the window used before it (the view goes there).
+                match (next, self.recent.first().cloned()) {
+                    (Some(next), _) => self.focus_window(&next),
+                    (None, Some(before)) => self.go_to_window(&before),
+                    (None, None) => {
+                        self.active = None;
+                        self.emit("window.focus", &[], None);
+                    }
+                }
             }
         }
         self.unplaced.retain(|w| w.toplevel().unwrap() != &surface);

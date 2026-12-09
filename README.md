@@ -247,6 +247,8 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 | Open a terminal (kitty)         | Mod + Enter or Mod + T                             |
 | App launcher (fuzzel)           | Mod + Space                                        |
 | Close the focused window        | Mod + Q                                            |
+|                                 | (then the nearest window docked to it has the      |
+|                                 | keyboard, else the one used before)                |
 | Arrange the cluster (templates) | Mod + R, then click a slot or press 1–5 (Esc)      |
 | Fullscreen on / off             | Mod + F                                            |
 | Switch to a text console        | Ctrl + Alt + F1 … F12 (standalone)                 |
