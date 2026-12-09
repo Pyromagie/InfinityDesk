@@ -48,6 +48,9 @@ const CALL_LIMIT: Duration = Duration::from_millis(100);
 /// How many rounds of events causing further events are handled at once; beyond that, scripts
 /// are probably setting each other off forever.
 const MAX_ROUNDS: usize = 32;
+/// How many events are handled at once at most: scripts can also set off more and more events
+/// in each round (each one focusing several windows, say).
+const MAX_EVENTS: usize = 1000;
 /// The `desk` functions that reach into InfinityDesk, so they work only while it calls into Lua
 /// (in functions given to `desk.on` and `desk.bind`):
 /// - `run(action)`: carries out an action right away
@@ -292,11 +295,16 @@ impl InfinityDesk {
     /// Between two turns of the event loop: hands the events to the programs watching and to
     /// the functions listening. A program that does not keep up (or is gone) is dropped.
     pub fn dispatch_events(&mut self) {
+        let mut handled = 0;
         for _ in 0..MAX_ROUNDS {
             if self.events.is_empty() {
                 return;
             }
             for event in std::mem::take(&mut self.events) {
+                handled += 1;
+                if handled > MAX_EVENTS {
+                    break;
+                }
                 if !self.event_streams.is_empty() {
                     let line = event.json();
                     (self.event_streams).retain(|mut s| s.write_all(line.as_bytes()).is_ok());
@@ -315,9 +323,11 @@ impl InfinityDesk {
                     }
                 }
             }
+            if handled > MAX_EVENTS {
+                break;
+            }
         }
-        let left = self.events.len();
-        tracing::warn!("Scripts keep setting off events, dropping the last {left}");
+        tracing::warn!("Scripts keep setting off events, dropping the rest");
         self.events.clear();
     }
 

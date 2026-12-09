@@ -1637,6 +1637,25 @@ fn scripts_get_the_events_in_order() {
 }
 
 #[test]
+fn scripts_setting_off_more_and_more_events_do_not_freeze_the_desk() {
+    // Each layout change switches the layout twice more: twice as many events in each round.
+    let desk = Desk::start(
+        r#"
+        desk.input { keyboard = { xkb = { layout = "us,de" } } }
+        calls = 0
+        desk.on("keyboard.layout", function()
+          calls = calls + 1
+          desk.set_keyboard_layout(2)
+          desk.set_keyboard_layout(1)
+        end)
+        "#,
+    );
+    desk.eval("desk.set_keyboard_layout(2)");
+    let calls: u32 = desk.eval("return calls")[0].parse().unwrap();
+    assert!((100..3000).contains(&calls), "{calls}");
+}
+
+#[test]
 fn windows_never_shown_do_not_close() {
     let desk = Desk::start(
         r#"
