@@ -1393,6 +1393,16 @@ fn a_script_stuck_in_a_loop_is_stopped() {
 }
 
 #[test]
+fn a_script_using_too_much_memory_is_stopped() {
+    let desk = Desk::start("");
+    let (ok, _, err) = desk.msg(&["eval", "return #string.rep('x', 1 << 30)"]);
+    assert!(!ok);
+    assert!(err.contains("memory"), "{err}");
+    // The memory is free again.
+    assert_eq!(desk.numbers("return #string.rep('x', 1 << 20)"), [1 << 20]);
+}
+
+#[test]
 fn the_event_stream_starts_with_the_state() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);

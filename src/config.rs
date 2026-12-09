@@ -35,7 +35,8 @@
 //! ```
 //!
 //! The Lua state stays loaded (until the file is reloaded), so scripts can keep values in
-//! variables between calls. See `script.rs` for the events and the time limits.
+//! variables between calls (up to 256 MiB together). See `script.rs` for the events and the time
+//! limits.
 //!
 //! Everything is optional. Without the file the defaults apply; if the file has an error, it is
 //! logged and the defaults apply as well. Changes to the file are picked up while running; a
@@ -266,6 +267,9 @@ pub struct Xkb {
 }
 
 /// Where systemd-localed keeps the system keyboard layout (`localectl set-x11-keymap`).
+/// The most memory the config and its scripts may use together.
+const LUA_MEMORY: usize = 256 << 20;
+
 const SYSTEM_KEYBOARD: &str = "/etc/X11/xorg.conf.d/00-keyboard.conf";
 
 impl Xkb {
@@ -703,6 +707,9 @@ impl Config {
     /// Runs a config script; `name` shows up in error messages.
     fn from_lua(source: &str, name: &str) -> mlua::Result<Self> {
         let lua = Lua::new();
+        // A script that keeps allocating (a growing table, `string.rep` with a huge count) gets an
+        // error instead of taking all the memory of the machine with it.
+        lua.set_memory_limit(LUA_MEMORY)?;
         lua.set_app_data(Config::default());
         let desk = lua.create_table()?;
         let sections: [(&str, Section); 10] = [

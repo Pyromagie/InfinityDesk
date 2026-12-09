@@ -201,7 +201,7 @@ cargo run --release -- -c firefox    # with a program inside
   theme, window rules, monitors (resolution, refresh rate, scale, orientation), animations
 - **Lua scripting:** functions on keys and on events (windows opening, closing, focus, title,
   docking, fullscreen, overview), carrying out any action, looking at and steering windows;
-  each call has a time limit. Commands from outside (`infinitydesk msg eval '<lua>'`) and an
+  each call has a time limit, all of Lua a memory limit. Commands from outside (`infinitydesk msg eval '<lua>'`) and an
   event stream for bars (`infinitydesk msg events`)
 - wlr-layer-shell, so launchers like fuzzel, bars and wallpaper tools (e.g. awww, swaybg) work;
   the wallpaper stays fixed behind the moving canvas
@@ -380,7 +380,8 @@ desk.output {
 -- Scripting: functions on keys and on events; desk.run carries out any key action right away.
 -- The Lua state stays loaded until the file changes, so variables keep their values between
 -- calls. print() writes to InfinityDesk's log. A function running longer than 100 ms is
--- stopped (loading the file: 1.5 s), so a mistake cannot freeze the desktop.
+-- stopped (loading the file: 1.5 s), and Lua gets at most 256 MiB of memory, so a mistake
+-- cannot freeze the desktop.
 desk.bind("Mod+G", function()
   desk.run(desk.spawn("kitty"))
   desk.run(desk.center)
