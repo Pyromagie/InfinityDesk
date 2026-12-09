@@ -1,11 +1,13 @@
 //! Wayland protocol handlers required by Smithay.
 
 mod compositor;
+mod gamma;
 mod layer_shell;
 mod session_lock;
 pub mod window_list;
 mod xdg_shell;
 
+pub use gamma::{Gamma, GammaData};
 pub use session_lock::Lock;
 pub use xdg_shell::app_id_and_title;
 

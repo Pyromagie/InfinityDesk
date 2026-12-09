@@ -291,6 +291,12 @@ pub fn init_udev(
                     }
                     screen.frame_pending = false;
                 }
+                // The other console may have changed the color curves.
+                for gamma in &state.gamma {
+                    if let Some(table) = &gamma.table {
+                        let _ = state.set_gamma(gamma.output(), Some(table));
+                    }
+                }
                 state.screens_off = false;
                 state.redraw_all = true;
                 // Monitors may have come and gone meanwhile.
@@ -472,6 +478,40 @@ impl InfinityDesk {
                 }
             }
         }
+    }
+
+    /// How many steps the color curve of a monitor has (standalone only).
+    pub fn gamma_size(&self, output: &Output) -> Option<u32> {
+        let udev = self.udev.as_ref()?;
+        let screen = udev.screens.iter().find(|s| &s.output == output)?;
+        let size = udev.drm.get_crtc(screen.crtc).ok()?.gamma_length();
+        (size > 1).then_some(size)
+    }
+
+    /// Sets the color curve of a monitor (red, green, blue one after the other); `None`: straight.
+    /// While another console is shown, it is set when coming back.
+    pub fn set_gamma(&self, output: &Output, table: Option<&[u16]>) -> std::io::Result<()> {
+        let size = self
+            .gamma_size(output)
+            .ok_or(std::io::ErrorKind::NotFound)? as usize;
+        let udev = self.udev.as_ref().ok_or(std::io::ErrorKind::NotFound)?;
+        if !udev.session.is_active() {
+            return Ok(());
+        }
+        let screen = udev.screens.iter().find(|s| &s.output == output);
+        let crtc = screen.ok_or(std::io::ErrorKind::NotFound)?.crtc;
+        let straight: Vec<u16>;
+        let table = match table {
+            Some(table) => table,
+            None => {
+                let step = |i: usize| (i * 0xffff / (size - 1)) as u16;
+                straight = (0..3).flat_map(|_| (0..size).map(step)).collect();
+                &straight
+            }
+        };
+        let (red, rest) = table.split_at(size);
+        let (green, blue) = rest.split_at(size);
+        udev.drm.set_gamma(crtc, red, green, blue)
     }
 
     /// Draws all screens again (standalone), which also switches them on.

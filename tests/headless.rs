@@ -55,6 +55,7 @@ use wayland_protocols_wlr::{
         zwlr_foreign_toplevel_handle_v1::{self, ZwlrForeignToplevelHandleV1},
         zwlr_foreign_toplevel_manager_v1::{self, ZwlrForeignToplevelManagerV1},
     },
+    gamma_control::v1::client::{zwlr_gamma_control_manager_v1, zwlr_gamma_control_v1},
     layer_shell::v1::client::{
         zwlr_layer_shell_v1::{self, Layer},
         zwlr_layer_surface_v1::{self, KeyboardInteractivity},
@@ -300,6 +301,9 @@ struct Windows {
     /// Like grim: the buffer size asked for (width, height, stride), and whether it failed.
     shot: Option<(u32, u32, u32)>,
     shot_failed: bool,
+    gamma: Option<zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1>,
+    /// Like a night light: the size of the color curve, or 0 when it failed.
+    gamma_size: Option<u32>,
     /// Like swayidle: nobody is there.
     idle: bool,
     /// Frames shown since `watch_frames`.
@@ -599,6 +603,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "ext_session_lock_manager_v1" => {
                     state.lock_manager = Some(registry.bind(name, 1, qh, ()));
                 }
+                "zwlr_gamma_control_manager_v1" => {
+                    state.gamma = Some(registry.bind(name, 1, qh, ()));
+                }
                 "zwlr_screencopy_manager_v1" => {
                     state.screencopy = Some(registry.bind(name, 3, qh, ()));
                 }
@@ -688,6 +695,22 @@ impl Dispatch<zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1, ()> for Windows {
             Event::Failed => state.shot_failed = true,
             _ => {}
         }
+    }
+}
+
+impl Dispatch<zwlr_gamma_control_v1::ZwlrGammaControlV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &zwlr_gamma_control_v1::ZwlrGammaControlV1,
+        event: zwlr_gamma_control_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        state.gamma_size = Some(match event {
+            zwlr_gamma_control_v1::Event::GammaSize { size } => size,
+            _ => 0,
+        });
     }
 }
 
@@ -969,6 +992,7 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, usize> for 
 
 delegate_noop!(Windows: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(Windows: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
+delegate_noop!(Windows: ignore zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1);
 delegate_noop!(Windows: ignore zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1);
 delegate_noop!(Windows: ignore wp_security_context_manager_v1::WpSecurityContextManagerV1);
 delegate_noop!(Windows: ignore wp_security_context_v1::WpSecurityContextV1);
@@ -1903,6 +1927,7 @@ fn programs_in_a_sandbox_have_no_access_to_others() {
     let mut inside = Client::connect_to(&desk, &socket);
     let w = &inside.windows;
     assert!(w.lock_manager.is_none() && w.window_list.is_none() && w.screencopy.is_none());
+    assert!(w.gamma.is_none());
     assert!(w.data_control.is_none() && w.layer_shell.is_none() && w.security.is_none());
     // Everything else is there.
     assert!(w.primary.is_some() && w.idle_notifier.is_some());
@@ -1959,4 +1984,15 @@ fn tempfile(dir: &Path, size: u64) -> File {
     file.set_len(size).unwrap();
     let _ = std::fs::remove_file(&path);
     file
+}
+
+#[test]
+fn without_a_graphics_card_a_night_light_is_told_it_cannot() {
+    let desk = Desk::start("");
+    let mut light = Client::connect(&desk);
+    let w = &light.windows;
+    let control = w.gamma.as_ref().unwrap();
+    control.get_gamma_control(&w.outputs[0], &light.queue.handle(), ());
+    light.sync();
+    assert_eq!(light.windows.gamma_size, Some(0));
 }

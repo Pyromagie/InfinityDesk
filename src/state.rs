@@ -22,7 +22,7 @@ use crate::{
     config::Config,
     grabs::ResizeGlide,
     handlers::{
-        Lock,
+        Gamma, GammaData, Lock,
         window_list::{self, WindowList, WindowListData},
     },
     monitor::Monitors,
@@ -48,6 +48,7 @@ use smithay::{
         },
         wayland_protocols_wlr::{
             foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1,
+            gamma_control::v1::server::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1,
             screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1,
         },
         wayland_server::{
@@ -147,6 +148,8 @@ pub struct InfinityDesk {
     pub lock: Option<Lock>,
     /// The screens are switched off until the next input (see `idle.rs`).
     pub screens_off: bool,
+    /// Night lights setting the color curve of a monitor.
+    pub gamma: Vec<Gamma>,
     /// Screenshots waiting for their monitor to be drawn.
     pub screencopies: Vec<crate::screencopy::Copy>,
     /// What bars and docks know about the windows.
@@ -210,6 +213,7 @@ impl InfinityDesk {
             crate::screencopy::VERSION,
             crate::screencopy::ScreencopyData,
         );
+        dh.create_global::<Self, ZwlrGammaControlManagerV1, _>(1, GammaData);
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
         IdleInhibitManagerState::new::<Self>(&dh);
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, trusted);
@@ -278,6 +282,7 @@ impl InfinityDesk {
             screens_off: false,
             window_list: WindowList::default(),
             screencopies: Vec::new(),
+            gamma: Vec::new(),
             idle_inhibitors: Vec::new(),
             gesture: None,
             resizing: HashMap::new(),

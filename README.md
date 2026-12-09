@@ -151,6 +151,7 @@ cargo run --release -- -c firefox    # with a program inside
   clipboard history, screen lock or bars
 - **Screenshots and recordings** with grim, hyprshot, wf-recorder and the like (wlr-screencopy):
   a monitor or a part of it; while the screen is locked, only the lock is seen
+- **Night light** with wlsunset, the Dux Shell and the like (wlr-gamma-control; standalone only)
 - **Idle:** hypridle, swayidle and the like learn when nobody is there (ext-idle-notify), unless a
   video player in sight keeps the screen on (idle-inhibit). `desk.screens_off` switches the
   screens off until the next input:

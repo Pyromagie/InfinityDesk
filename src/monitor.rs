@@ -198,6 +198,7 @@ impl InfinityDesk {
         }
         self.space.unmap_output(output);
         self.fail_copies(Some(output));
+        self.fail_gamma(output);
         output.leave_all();
         // Not removed: programs may be about to use it, which would be an error then.
         if let Some(global) = self.monitor.list[i].global.take() {
