@@ -91,8 +91,8 @@ delete them too if you like.
 - **Super + Shift + E** quits InfinityDesk and brings you back to the login screen.
 - **Ctrl + Alt + F2** (or F3 ... F6) switches to a text console. Log in there and run
   `pkill infinitydesk` to end it.
-- The log of the session is in `~/.local/state/infinitydesk.log`. Please attach it when you
-  report a problem.
+- The log of the session is in `~/.local/state/infinitydesk.log`, the one of the session before
+  (after a crash, say) in `infinitydesk.log.old`. Please attach it when you report a problem.
 
 ### Trying it without installing
 
