@@ -198,6 +198,7 @@ pub fn guarded<R>(
     f: impl FnOnce() -> mlua::Result<R>,
 ) -> mlua::Result<R> {
     let deadline = Instant::now() + limit;
+    // The clock is looked at every 10 000 Lua steps: cheap, and still far below a millisecond.
     let triggers = HookTriggers::new().every_nth_instruction(10_000);
     lua.set_hook(triggers, move |_, _| match Instant::now() < deadline {
         true => Ok(VmState::Continue),

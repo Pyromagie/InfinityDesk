@@ -3,7 +3,6 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    time::Duration,
 };
 
 use smithay::{
@@ -26,12 +25,10 @@ use smithay::{
 
 use crate::{
     InfinityDesk,
+    monitor::{FALLBACK_FRAME, FALLBACK_REFRESH},
     render::{Scene, bar_elements, desk_elements, lock_elements},
     screencopy::make_copies,
 };
-
-/// How long to wait before looking again when nothing changed: one frame at 60 Hz.
-const FRAME: Duration = Duration::from_micros(16_667);
 
 pub fn init_winit(
     event_loop: &mut EventLoop<InfinityDesk>,
@@ -41,7 +38,7 @@ pub fn init_winit(
 
     let mode = Mode {
         size: backend.window_size(),
-        refresh: 60_000,
+        refresh: FALLBACK_REFRESH,
     };
 
     let output = Output::new(
@@ -85,7 +82,7 @@ pub fn init_winit(
                 output.change_current_state(
                     Some(Mode {
                         size,
-                        refresh: 60_000,
+                        refresh: FALLBACK_REFRESH,
                     }),
                     None,
                     None,
@@ -204,7 +201,7 @@ pub fn init_winit(
                     // more frame callbacks than frames (niri does the same).
                     look_again_planned.set(true);
                     let (shared, planned) = (shared.clone(), look_again_planned.clone());
-                    let timer = Timer::from_duration(FRAME);
+                    let timer = Timer::from_duration(FALLBACK_FRAME);
                     let inserted = handle.insert_source(timer, move |_, _, _| {
                         planned.set(false);
                         shared.borrow().window().request_redraw();

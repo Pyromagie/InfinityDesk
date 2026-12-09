@@ -19,6 +19,7 @@ const BORDER_INSIDE: f64 = 5.0;
 
 use crate::{
     arrange::FreeSlots,
+    canvas::ease_out,
     cluster::{Clusters, Rect},
     config::Config,
     grabs::ResizeGlide,
@@ -860,7 +861,7 @@ impl InfinityDesk {
             return Point::default();
         };
         let t = start.elapsed().as_secs_f64() / self.config.animation.as_secs_f64();
-        from.upscale((1.0 - t.min(1.0)).powi(3))
+        from.upscale(1.0 - ease_out(t))
     }
 
     /// Where gliding windows are drawn, away from their places.

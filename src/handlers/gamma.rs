@@ -97,12 +97,13 @@ impl Dispatch2<Control, InfinityDesk> for GammaData {
         };
         let output = state.gamma[i].output.clone();
         let size = state.gamma_size(&output).unwrap_or(0) as usize;
-        // Only a file of exactly three curves (a pipe could keep us waiting).
+        // Only a file of exactly three curves of 16-bit values (a pipe could keep us waiting).
         let file = File::from(fd);
+        let len = 3 * 2 * size;
         let fits = file
             .metadata()
-            .is_ok_and(|m| m.is_file() && m.len() == 6 * size as u64);
-        let mut bytes = vec![0; 6 * size];
+            .is_ok_and(|m| m.is_file() && m.len() == len as u64);
+        let mut bytes = vec![0; len];
         if !fits || file.read_exact_at(&mut bytes, 0).is_err() {
             let error = zwlr_gamma_control_v1::Error::InvalidGamma;
             return control.post_error(error, "the gamma table has the wrong size");

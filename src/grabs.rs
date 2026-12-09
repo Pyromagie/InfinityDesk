@@ -19,6 +19,7 @@ use smithay::{
 
 use crate::{
     InfinityDesk,
+    canvas::ease_out,
     cluster::{Rect, snap_delta, touching},
     resize::{self, Edge, Follow},
     state::Resizing,
@@ -294,8 +295,7 @@ impl InfinityDesk {
             return;
         };
         let t = glide.start.elapsed().as_secs_f64() / self.config.animation.as_secs_f64();
-        let eased = 1.0 - (1.0 - t.min(1.0)).powi(3);
-        let way = (glide.to - glide.from).to_f64().upscale(eased);
+        let way = (glide.to - glide.from).to_f64().upscale(ease_out(t));
         self.apply_toggle(&glide.toggle, glide.from + way.to_i32_round());
         if t < 1.0 {
             self.resize_glide = Some(glide);
@@ -470,6 +470,7 @@ impl PointerGrab<InfinityDesk> for DragGrab {
                 // monitor shows another place: that jump is fast, too.)
                 let (last_pos, last_time) = *last;
                 let distance = (event.location - last_pos).upscale(data.monitor.canvas.zoom());
+                // At least a millisecond: two events at once would divide by zero.
                 let dt = last_time.elapsed().as_secs_f64().max(0.001);
                 *speed = (*speed + distance.x.hypot(distance.y) / dt) / 2.0;
                 *last = (event.location, Instant::now());

@@ -3,6 +3,7 @@
 use std::{
     collections::HashMap,
     ops::{Deref, DerefMut},
+    time::Duration,
 };
 
 use smithay::{
@@ -29,6 +30,13 @@ use crate::{
     handlers::Hold,
     navigate::Overview,
 };
+
+/// The refresh rate of a monitor that has none of its own (nested, headless, or one saying
+/// 0 Hz): 60 Hz, in millihertz like Wayland.
+pub const FALLBACK_REFRESH: i32 = 60_000;
+/// One frame at `FALLBACK_REFRESH`.
+pub const FALLBACK_FRAME: Duration =
+    Duration::from_nanos(1_000_000_000_000 / FALLBACK_REFRESH as u64);
 
 pub struct Monitor {
     /// `None`: no monitor is connected, this one only keeps the view until there is one.

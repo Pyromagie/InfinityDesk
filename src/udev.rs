@@ -49,6 +49,7 @@ use crate::{
     InfinityDesk,
     config::{Config, OutputMode, OutputSettings},
     cursor::Cursors,
+    monitor::FALLBACK_REFRESH,
     render::{Scene, bar_elements, desk_elements, lock_elements},
     screencopy::make_copies,
 };
@@ -802,7 +803,7 @@ fn frame_time(mode: WlMode) -> Duration {
     let millihertz = if mode.refresh > 0 {
         mode.refresh
     } else {
-        60_000
+        FALLBACK_REFRESH
     };
     Duration::from_secs_f64(1000.0 / millihertz as f64)
 }

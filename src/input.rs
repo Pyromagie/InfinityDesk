@@ -26,6 +26,8 @@ use crate::{
 
 /// Mouse buttons (linux/input-event-codes.h).
 pub const BTN_LEFT: u32 = 0x110;
+/// Pixels a mouse wheel notch counts as (devices tell notches as 120 "v120" units).
+const WHEEL_NOTCH: f64 = 15.0;
 /// Zoom change per scrolled pixel (a mouse wheel notch is 15 px, about 14 %), times the
 /// `zoom_speed` from the config.
 const ZOOM_SPEED: f64 = 0.01;
@@ -92,100 +94,7 @@ impl InfinityDesk {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
         self.activity(&event);
         match event {
-            InputEvent::Keyboard { event, .. } => {
-                let pressed = event.state() == KeyState::Pressed;
-                let source = self.key_source;
-                if source == KeyboardSource::MAIN {
-                    // The real keyboard has the layout from the config.
-                    self.use_keymap(None);
-                }
-                let keyboard = self.seat.get_keyboard().unwrap();
-                let inhibited = self.shortcuts_inhibitor().is_some_and(|i| i.is_active());
-                let serial = SERIAL_COUNTER.next_serial();
-                let (key, key_state, time) = (event.key_code(), event.state(), event.time());
-                let action = keyboard.input_from_source(
-                    source,
-                    self,
-                    key,
-                    key_state,
-                    serial,
-                    time,
-                    // Shortcuts from the config (see `config::Bind`), matched by the key without
-                    // Shift, so "Mod+Shift+Q" is the Q key.
-                    |state, mods, keysym| {
-                        // Alt+Tab ends when its modifiers are let go.
-                        if state.switching.is_some() && !(mods.alt || mods.ctrl || mods.logo) {
-                            state.end_switching();
-                        }
-                        let locked = state.lock.is_some();
-                        if !pressed {
-                            return match locked {
-                                true => FilterResult::Intercept(KeyAction::ToLock),
-                                false => FilterResult::Forward,
-                            };
-                        }
-                        let sym = keysym.modified_sym();
-                        let raw = keysym.raw_syms().first().copied();
-                        let bound = raw.and_then(|raw| state.config.bound(Key::Sym(raw), mods));
-                        let bound = bound.cloned();
-                        let digit = sym.raw().wrapping_sub(Keysym::_1.raw()) as usize;
-                        let vt = sym.raw().wrapping_sub(Keysym::XF86_Switch_VT_1.raw());
-                        if vt < 12 {
-                            return FilterResult::Intercept(KeyAction::SwitchVt(vt as i32 + 1));
-                        }
-                        // No other shortcuts while the screen is locked.
-                        if locked {
-                            return FilterResult::Intercept(KeyAction::ToLock);
-                        }
-                        match (state.monitor.layout_menu.is_some(), bound) {
-                            // The template menu takes all keys while it is open; its own shortcut
-                            // closes it again.
-                            (true, Some(Action::LayoutMenu)) => {
-                                FilterResult::Intercept(KeyAction::Bind(Action::LayoutMenu))
-                            }
-                            (true, _) if sym == Keysym::Escape => {
-                                FilterResult::Intercept(KeyAction::Template(None))
-                            }
-                            (true, _) if digit < layout::TEMPLATES.len() => {
-                                FilterResult::Intercept(KeyAction::Template(Some(digit)))
-                            }
-                            (true, _) => FilterResult::Intercept(KeyAction::Nothing),
-                            // A program that asked for all keys gets them, except the one that
-                            // takes them back.
-                            (false, Some(action))
-                                if !inhibited || action == Action::ToggleShortcutsInhibit =>
-                            {
-                                FilterResult::Intercept(KeyAction::Bind(action))
-                            }
-                            (false, _) => FilterResult::Forward,
-                        }
-                    },
-                );
-                match action {
-                    Some(KeyAction::Bind(action)) => self.run(action),
-                    Some(KeyAction::Template(Some(t))) => self.choose_template(t, None),
-                    Some(KeyAction::Template(None)) => self.monitor.layout_menu = None,
-                    Some(KeyAction::SwitchVt(vt)) => {
-                        if let Some(udev) = &mut self.udev {
-                            udev.switch_vt(vt);
-                        }
-                        return;
-                    }
-                    Some(KeyAction::ToLock) => {
-                        keyboard
-                            .input_forward_bypassing_grab(self, key, key_state, serial, time, true);
-                        self.check_keyboard_layout();
-                        return;
-                    }
-                    Some(KeyAction::Nothing) | None => {
-                        self.check_keyboard_layout();
-                        return;
-                    }
-                }
-                // Most actions move the view or windows; the pointer stays put on the screen.
-                let screen = self.pointer_screen;
-                self.pointer_moved(self.monitor.canvas.screen_to_canvas(screen), event.time());
-            }
+            InputEvent::Keyboard { event, .. } => self.key::<I>(event),
 
             // Mice and touchpads (standalone) move the pointer by an amount.
             InputEvent::PointerMotion { event, .. } => {
@@ -252,9 +161,7 @@ impl InfinityDesk {
                     && !self.seat.get_pointer().unwrap().is_grabbed()
                     && self.monitor.fullscreen.is_none() =>
             {
-                let scroll = event.amount(Axis::Vertical).unwrap_or_else(|| {
-                    event.amount_v120(Axis::Vertical).unwrap_or(0.0) * 15.0 / 120.0
-                });
+                let scroll = scroll_amount(&event, Axis::Vertical);
                 let screen = self.pointer_screen;
                 let speed = ZOOM_SPEED * self.config.zoom_speed;
                 self.monitor.canvas.zoom_at(screen, (-scroll * speed).exp());
@@ -265,8 +172,7 @@ impl InfinityDesk {
             // Scrolling on empty canvas moves the view.
             InputEvent::PointerAxis { event, .. } if self.on_empty_canvas() => {
                 let factor = match event.source() {
-                    // A notch counts as 15 px.
-                    AxisSource::Wheel => self.config.wheel_pan / 15.0,
+                    AxisSource::Wheel => self.config.wheel_pan / WHEEL_NOTCH,
                     _ => 1.0,
                 };
                 let amount = |axis| scroll_amount(&event, axis) * factor;
@@ -317,6 +223,103 @@ impl InfinityDesk {
 
             _ => {}
         }
+    }
+
+    /// A key: shortcuts first (also Ctrl+Alt+F1 … F12 and the template menu), the rest goes to
+    /// the program with the keyboard (or to the lock).
+    fn key<I: InputBackend>(&mut self, event: I::KeyboardKeyEvent) {
+        let pressed = event.state() == KeyState::Pressed;
+        let source = self.key_source;
+        if source == KeyboardSource::MAIN {
+            // The real keyboard has the layout from the config.
+            self.use_keymap(None);
+        }
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let inhibited = self.shortcuts_inhibitor().is_some_and(|i| i.is_active());
+        let serial = SERIAL_COUNTER.next_serial();
+        let (key, key_state, time) = (event.key_code(), event.state(), event.time());
+        let action = keyboard.input_from_source(
+            source,
+            self,
+            key,
+            key_state,
+            serial,
+            time,
+            // Shortcuts from the config (see `config::Bind`), matched by the key without
+            // Shift, so "Mod+Shift+Q" is the Q key.
+            |state, mods, keysym| {
+                // Alt+Tab ends when its modifiers are let go.
+                if state.switching.is_some() && !(mods.alt || mods.ctrl || mods.logo) {
+                    state.end_switching();
+                }
+                let locked = state.lock.is_some();
+                if !pressed {
+                    return match locked {
+                        true => FilterResult::Intercept(KeyAction::ToLock),
+                        false => FilterResult::Forward,
+                    };
+                }
+                let sym = keysym.modified_sym();
+                let raw = keysym.raw_syms().first().copied();
+                let bound = raw.and_then(|raw| state.config.bound(Key::Sym(raw), mods));
+                let bound = bound.cloned();
+                let digit = sym.raw().wrapping_sub(Keysym::_1.raw()) as usize;
+                let vt = sym.raw().wrapping_sub(Keysym::XF86_Switch_VT_1.raw());
+                // Ctrl+Alt+F1 … F12 come as the keysyms XF86_Switch_VT_1 … 12.
+                if vt < 12 {
+                    return FilterResult::Intercept(KeyAction::SwitchVt(vt as i32 + 1));
+                }
+                // No other shortcuts while the screen is locked.
+                if locked {
+                    return FilterResult::Intercept(KeyAction::ToLock);
+                }
+                match (state.monitor.layout_menu.is_some(), bound) {
+                    // The template menu takes all keys while it is open; its own shortcut
+                    // closes it again.
+                    (true, Some(Action::LayoutMenu)) => {
+                        FilterResult::Intercept(KeyAction::Bind(Action::LayoutMenu))
+                    }
+                    (true, _) if sym == Keysym::Escape => {
+                        FilterResult::Intercept(KeyAction::Template(None))
+                    }
+                    (true, _) if digit < layout::TEMPLATES.len() => {
+                        FilterResult::Intercept(KeyAction::Template(Some(digit)))
+                    }
+                    (true, _) => FilterResult::Intercept(KeyAction::Nothing),
+                    // A program that asked for all keys gets them, except the one that
+                    // takes them back.
+                    (false, Some(action))
+                        if !inhibited || action == Action::ToggleShortcutsInhibit =>
+                    {
+                        FilterResult::Intercept(KeyAction::Bind(action))
+                    }
+                    (false, _) => FilterResult::Forward,
+                }
+            },
+        );
+        match action {
+            Some(KeyAction::Bind(action)) => self.run(action),
+            Some(KeyAction::Template(Some(t))) => self.choose_template(t, None),
+            Some(KeyAction::Template(None)) => self.monitor.layout_menu = None,
+            Some(KeyAction::SwitchVt(vt)) => {
+                if let Some(udev) = &mut self.udev {
+                    udev.switch_vt(vt);
+                }
+                return;
+            }
+            Some(KeyAction::ToLock) => {
+                keyboard.input_forward_bypassing_grab(self, key, key_state, serial, time, true);
+                self.check_keyboard_layout();
+                return;
+            }
+            Some(KeyAction::Nothing) | None => {
+                self.check_keyboard_layout();
+                return;
+            }
+        }
+        // Most actions move the view or windows; the pointer stays put on the screen.
+        let screen = self.pointer_screen;
+        self.pointer_moved(self.monitor.canvas.screen_to_canvas(screen), event.time());
     }
 
     /// A mouse button (or the tip of a pen that acts as the mouse, see `tablet.rs`).
@@ -649,7 +652,8 @@ impl InfinityDesk {
     }
 }
 
-/// How far a scroll event goes along `axis`, in pixels (a wheel notch counts as 15).
+/// How far a scroll event goes along `axis`, in pixels (a wheel notch counts as `WHEEL_NOTCH`).
 fn scroll_amount<I: InputBackend>(event: &impl PointerAxisEvent<I>, axis: Axis) -> f64 {
-    (event.amount(axis)).unwrap_or_else(|| event.amount_v120(axis).unwrap_or(0.0) * 15.0 / 120.0)
+    (event.amount(axis))
+        .unwrap_or_else(|| event.amount_v120(axis).unwrap_or(0.0) * WHEEL_NOTCH / 120.0)
 }

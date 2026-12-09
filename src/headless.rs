@@ -3,8 +3,6 @@
 //! and programs get their frame callbacks 60 times a second as on a real screen. Tests look and
 //! steer through `infinitydesk msg` (see `tests/headless.rs`).
 
-use std::time::Duration;
-
 use smithay::{
     backend::input::InputTime,
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
@@ -19,7 +17,10 @@ use smithay::{
     wayland::presentation::Refresh,
 };
 
-use crate::InfinityDesk;
+use crate::{
+    InfinityDesk,
+    monitor::{FALLBACK_FRAME, FALLBACK_REFRESH},
+};
 
 pub fn init_headless(
     event_loop: &mut EventLoop<InfinityDesk>,
@@ -39,7 +40,7 @@ pub fn init_headless(
     state.pointer_moved(state.monitor.canvas.viewport_center(), InputTime::now());
 
     // What a frame does, without drawing it.
-    let frame = Duration::from_micros(16_667);
+    let frame = FALLBACK_FRAME;
     event_loop
         .handle()
         .insert_source(Timer::immediate(), move |_, _, state| {
@@ -70,7 +71,7 @@ pub fn add_output(state: &mut InfinityDesk, name: String) {
     let size = (settings.mode).map_or((1920, 1080), |m| (m.width, m.height));
     let mode = Mode {
         size: size.into(),
-        refresh: 60_000,
+        refresh: FALLBACK_REFRESH,
     };
     let output = Output::new(
         name,

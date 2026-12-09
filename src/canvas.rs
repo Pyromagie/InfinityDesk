@@ -115,7 +115,7 @@ impl Canvas {
             self.glide = None;
             self.put(glide.to);
         } else {
-            self.put(between(glide.from, glide.to, 1.0 - (1.0 - t).powi(3)));
+            self.put(between(glide.from, glide.to, ease_out(t)));
         }
         true
     }
@@ -299,6 +299,12 @@ impl Canvas {
 
 /// The view at `t` (0 to 1) on the way from `from` to `to`. The shown area grows or shrinks
 /// evenly, so a zoom does not swing sideways.
+/// How far a glide is after the share `t` of its time (0 to 1, clamped): fast at first, slowing
+/// down to the end (cubic ease-out).
+pub fn ease_out(t: f64) -> f64 {
+    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
+}
+
 fn between(from: View, to: View, t: f64) -> View {
     let lerp = |a: f64, b: f64| a + (b - a) * t;
     let loc = (lerp(from.0.x, to.0.x), lerp(from.0.y, to.0.y));
@@ -323,6 +329,15 @@ mod tests {
         let mut c = Canvas::new((10_000, 6_000).into());
         c.set_screen_size((1920, 1080).into());
         c
+    }
+
+    #[test]
+    fn glides_slow_down_and_end_where_they_should() {
+        assert_eq!(
+            [ease_out(0.0), ease_out(1.0), ease_out(2.0)],
+            [0.0, 1.0, 1.0]
+        );
+        assert_eq!(ease_out(0.5), 0.875, "most of the way in the first half");
     }
 
     #[test]
