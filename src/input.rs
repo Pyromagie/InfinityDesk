@@ -173,7 +173,7 @@ impl InfinityDesk {
 
             // Mice and touchpads (standalone) move the pointer by an amount.
             InputEvent::PointerMotion { event, .. } => {
-                self.move_pointer(event.delta(), event.time());
+                self.move_pointer(event.delta(), event.delta_unaccel(), event.time());
             }
 
             InputEvent::PointerMotionAbsolute { event, .. } => {
@@ -552,8 +552,12 @@ impl InfinityDesk {
             serial,
             time,
         };
-        pointer.motion(self, under, &motion);
+        pointer.motion(self, under.clone(), &motion);
         pointer.frame(self);
+        // A program holding the pointer starts to once it is in its area.
+        if let Some((surface, loc)) = &under {
+            self.pointer_hold(surface, pos - *loc);
+        }
 
         let screen = self.monitor.canvas.canvas_to_screen(pos);
         let size = self.monitor.canvas.screen_size();

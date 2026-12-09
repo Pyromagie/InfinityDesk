@@ -29,7 +29,7 @@ use smithay::{
         Seat, SeatHandler, SeatState,
         dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
         keyboard::{KeyboardSource, KeymapFile},
-        pointer::{CursorImageStatus, Focus},
+        pointer::{CursorImageStatus, Focus, PointerHandle},
         tablet::TabletSeatHandler,
     },
     output::Output,
@@ -40,17 +40,19 @@ use smithay::{
             protocol::{wl_output::WlOutput, wl_surface::WlSurface},
         },
     },
-    utils::Serial,
+    utils::{Logical, Point, Serial},
     wayland::dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
     wayland::{
-        compositor::with_states,
+        compositor::{RegionAttributes, get_parent, with_states},
         fractional_scale::{FractionalScaleHandler, with_fractional_scale},
         keyboard_shortcuts_inhibit::{
             KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState,
             KeyboardShortcutsInhibitor, KeyboardShortcutsInhibitorSeat,
         },
         output::OutputHandler,
-        pointer_constraints::PointerConstraintsHandler,
+        pointer_constraints::{
+            PointerConstraint, PointerConstraintsHandler, with_pointer_constraint,
+        },
         security_context::{
             SecurityContext, SecurityContextHandler, SecurityContextListenerSource,
         },
@@ -192,7 +194,55 @@ impl TabletSeatHandler for InfinityDesk {
     type ToolFocus = WlSurface;
 }
 
-impl PointerConstraintsHandler for InfinityDesk {}
+/// Games and 3D programs hold the pointer in place or in an area (see `pointer_hold`).
+impl PointerConstraintsHandler for InfinityDesk {
+    fn new_constraint(&mut self, surface: &WlSurface, pointer: &PointerHandle<Self>) {
+        let pos = pointer.current_location();
+        if let Some((under, loc)) = self.surface_under(pos)
+            && &under == surface
+        {
+            self.pointer_hold(surface, pos - loc);
+        }
+    }
+}
+
+/// How a program holds the pointer.
+pub enum Hold {
+    Locked,
+    /// In this area of its surface (`None`: all of it).
+    Confined(Option<RegionAttributes>),
+}
+
+impl InfinityDesk {
+    /// How the program of `surface` holds the pointer, now at `local` on it. A hold starts once
+    /// the pointer is in its area, and only while the program has the keyboard too: Alt+Tab
+    /// always gets out.
+    pub fn pointer_hold(&self, surface: &WlSurface, local: Point<f64, Logical>) -> Option<Hold> {
+        let pointer = self.seat.get_pointer().unwrap();
+        // The window (or layer) of the surface, not one of its parts.
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        let has_keyboard = self.seat.get_keyboard().unwrap().current_focus() == Some(root);
+        with_pointer_constraint(surface, &pointer, |constraint| {
+            let constraint = constraint?;
+            if !has_keyboard {
+                constraint.deactivate();
+                return None;
+            }
+            let region = constraint.region();
+            if !region.is_none_or(|r| r.contains(local.to_i32_round())) {
+                return None;
+            }
+            constraint.activate();
+            Some(match &*constraint {
+                PointerConstraint::Locked(_) => Hold::Locked,
+                PointerConstraint::Confined(_) => Hold::Confined(region.cloned()),
+            })
+        })
+    }
+}
 
 // --- Clipboard and drag & drop ---
 

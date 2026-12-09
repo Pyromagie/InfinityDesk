@@ -8,11 +8,12 @@ use std::{
 use smithay::{
     backend::input::InputTime,
     desktop::{Window, WindowSurfaceType, layer_map_for_output},
-    input::pointer::ClickGrab,
+    input::pointer::{ClickGrab, RelativeMotionEvent},
     output::Output,
     reexports::wayland_server::{backend::GlobalId, protocol::wl_surface::WlSurface},
     utils::{Logical, Point, Size},
     wayland::{
+        compositor::RegionAttributes,
         compositor::{TraversalAction, with_surface_tree_downward},
         fractional_scale::with_fractional_scale,
         session_lock::LockSurface,
@@ -25,6 +26,7 @@ use crate::{
     canvas::{Canvas, View},
     cluster::Rect,
     grabs::DragGrab,
+    handlers::Hold,
     navigate::Overview,
 };
 
@@ -250,8 +252,47 @@ impl InfinityDesk {
     /// A mouse or touchpad moves the pointer by `delta`, also onto another monitor beside the
     /// current one: there it is at another place of the canvas. A window being dragged comes
     /// along; other drags stay on their monitor.
-    pub fn move_pointer(&mut self, delta: Point<f64, Logical>, time: InputTime) {
+    pub fn move_pointer(
+        &mut self,
+        mut delta: Point<f64, Logical>,
+        unaccel: Point<f64, Logical>,
+        time: InputTime,
+    ) {
         let pointer = self.seat.get_pointer().unwrap();
+        // Games and 3D programs get the plain movement, and may hold the pointer (not while
+        // windows are dragged).
+        let pos = pointer.current_location();
+        let under = self.surface_under(pos);
+        let relative = RelativeMotionEvent {
+            delta,
+            delta_unaccel: unaccel,
+            time,
+        };
+        pointer.relative_motion(self, under.clone(), &relative);
+        let dragging = pointer.with_grab(|_, grab| grab.is::<DragGrab>());
+        let hold = (under.as_ref())
+            .filter(|_| dragging != Some(true))
+            .and_then(|(surface, loc)| {
+                Some((surface, *loc, self.pointer_hold(surface, pos - *loc)?))
+            });
+        match hold {
+            Some((_, _, Hold::Locked)) => return pointer.frame(self),
+            Some((surface, loc, Hold::Confined(region))) => {
+                // Along both axes if it can, else along one, else not at all.
+                let stays_in = |d: Point<f64, Logical>| {
+                    let p = self
+                        .monitor
+                        .canvas
+                        .screen_to_canvas(self.pointer_screen + d);
+                    let inside = |r: &RegionAttributes| r.contains((p - loc).to_i32_round());
+                    (self.surface_under(p)).is_some_and(|(s, _)| &s == surface)
+                        && region.as_ref().is_none_or(inside)
+                };
+                let tries = [delta, (delta.x, 0.0).into(), (0.0, delta.y).into()];
+                delta = tries.into_iter().find(|d| stays_in(*d)).unwrap_or_default();
+            }
+            None => {}
+        }
         let stays = pointer.with_grab(|_, grab| match grab.downcast_ref::<DragGrab>() {
             Some(drag) => !drag.moves_windows(),
             // A button held on a program.

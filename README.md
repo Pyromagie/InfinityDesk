@@ -166,6 +166,9 @@ cargo run --release -- -c firefox    # with a program inside
   way is not supported yet
 - **Single monitors off and on** (wlr-output-power-management; standalone): wlopm, swayidle and
   shells; off stays off until a program switches it on again, input does not wake it
+- **Games and 3D programs** (pointer-constraints, relative-pointer; standalone): they get the plain
+  mouse movement and may hold the pointer in place or on their window, only while they have the
+  keyboard too (Alt+Tab always gets out) and not while windows are dragged
 - **Idle:** hypridle, swayidle and the like learn when nobody is there (ext-idle-notify), unless a
   video player in sight keeps the screen on (idle-inhibit). `desk.screens_off` switches the
   screens off until the next input:

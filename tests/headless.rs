@@ -35,6 +35,17 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
         self, ZwpKeyboardShortcutsInhibitorV1 as ShortcutsInhibitor,
     },
 };
+use wayland_protocols::wp::{
+    pointer_constraints::zv1::client::{
+        zwp_confined_pointer_v1::ZwpConfinedPointerV1,
+        zwp_locked_pointer_v1::{self, ZwpLockedPointerV1},
+        zwp_pointer_constraints_v1::{Lifetime, ZwpPointerConstraintsV1},
+    },
+    relative_pointer::zv1::client::{
+        zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1,
+        zwp_relative_pointer_v1::{self, ZwpRelativePointerV1},
+    },
+};
 use wayland_protocols::{
     ext::{
         data_control::v1::client::{
@@ -325,6 +336,14 @@ struct Windows {
     /// configuration ended.
     monitor_settings: Option<zwlr_output_manager_v1::ZwlrOutputManagerV1>,
     heads: Vec<HeadInfo>,
+    wl_pointer: Option<wl_pointer::WlPointer>,
+    /// Like a game: where the pointer is on its surface, the plain movements it got, and whether
+    /// it holds the pointer.
+    pointer_at: (f64, f64),
+    relative: Vec<(f64, f64)>,
+    holding: bool,
+    constraints: Option<ZwpPointerConstraintsV1>,
+    relative_manager: Option<ZwpRelativePointerManagerV1>,
     power: Option<zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1>,
     /// Like wlopm: whether the monitor asked about is on (`None`: failed).
     powered: Option<Option<bool>>,
@@ -648,6 +667,12 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "zwp_virtual_keyboard_manager_v1" => {
                     state.typing = Some(registry.bind(name, 1, qh, ()));
                 }
+                "zwp_pointer_constraints_v1" => {
+                    state.constraints = Some(registry.bind(name, 1, qh, ()));
+                }
+                "zwp_relative_pointer_manager_v1" => {
+                    state.relative_manager = Some(registry.bind(name, 1, qh, ()));
+                }
                 "zwlr_output_power_manager_v1" => {
                     state.power = Some(registry.bind(name, 1, qh, ()));
                 }
@@ -683,7 +708,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "wl_seat" => {
                     let seat: wl_seat::WlSeat = registry.bind(name, 1, qh, ());
                     seat.get_keyboard(qh, ());
-                    seat.get_pointer(qh, ());
+                    state.wl_pointer = Some(seat.get_pointer(qh, ()));
                     state.seat = Some(seat);
                 }
                 _ => {}
@@ -726,7 +751,20 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Windows {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            wl_pointer::Event::Enter { surface, .. } => state.pointer = Some(surface),
+            wl_pointer::Event::Enter {
+                surface,
+                surface_x,
+                surface_y,
+                ..
+            } => {
+                state.pointer = Some(surface);
+                state.pointer_at = (surface_x, surface_y);
+            }
+            wl_pointer::Event::Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => state.pointer_at = (surface_x, surface_y),
             wl_pointer::Event::Leave { .. } => state.pointer = None,
             _ => {}
         }
@@ -919,6 +957,34 @@ impl Dispatch<zwlr_output_power_v1::ZwlrOutputPowerV1, ()> for Windows {
             Event::Mode { mode } => Some(mode == wayland_client::WEnum::Value(Mode::On)),
             _ => None,
         });
+    }
+}
+
+impl Dispatch<ZwpLockedPointerV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &ZwpLockedPointerV1,
+        event: zwp_locked_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        state.holding = matches!(event, zwp_locked_pointer_v1::Event::Locked);
+    }
+}
+
+impl Dispatch<ZwpRelativePointerV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &ZwpRelativePointerV1,
+        event: zwp_relative_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_relative_pointer_v1::Event::RelativeMotion { dx, dy, .. } = event {
+            state.relative.push((dx, dy));
+        }
     }
 }
 
@@ -1202,6 +1268,9 @@ delegate_noop!(Windows: ignore zxdg_decoration_manager_v1::ZxdgDecorationManager
 delegate_noop!(Windows: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
 delegate_noop!(Windows: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(Windows: ignore ShortcutsManager);
+delegate_noop!(Windows: ignore ZwpPointerConstraintsV1);
+delegate_noop!(Windows: ignore ZwpConfinedPointerV1);
+delegate_noop!(Windows: ignore ZwpRelativePointerManagerV1);
 delegate_noop!(Windows: ignore zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1);
 delegate_noop!(Windows: ignore zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1);
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardManagerV1);
@@ -2497,4 +2566,62 @@ fn scripts_see_and_switch_the_keyboard_layout() {
     desk.input("key 56 down; key 42 down; key 42 up; key 56 up");
     assert_eq!(desk.eval(layouts), ["1", "2"]);
     while events.next() != r#"{"event":"keyboard.layout","windows":[]}"# {}
+}
+
+#[test]
+fn a_game_can_hold_the_pointer_while_it_has_the_keyboard() {
+    let desk = Desk::start("");
+    let mut game = Client::connect(&desk);
+    game.open("other", "Other");
+    game.open("game", "Game");
+    let w = &game.windows;
+    let qh = game.queue.handle();
+    let pointer = w.wl_pointer.as_ref().unwrap();
+    (w.relative_manager.as_ref().unwrap()).get_relative_pointer(pointer, &qh, ());
+    let surface = &w.list[1].surface;
+    let constraints = w.constraints.as_ref().unwrap();
+    constraints.lock_pointer(surface, pointer, None, Lifetime::Persistent, &qh, ());
+    game.sync();
+    // The game is on the right half; the pointer starts in the middle of the screen.
+    desk.input("move 300 0");
+    game.sync();
+    assert!(game.windows.holding);
+    let at = game.windows.pointer_at;
+    desk.input("move 50 -20");
+    game.sync();
+    // The pointer stays, the game gets the movement.
+    assert_eq!(game.windows.pointer_at, at);
+    assert_eq!(game.windows.relative.last(), Some(&(50.0, -20.0)));
+    // Without the keyboard, it lets go.
+    desk.eval("desk.focus_window(find('other').id)");
+    desk.input("move 50 0");
+    game.sync();
+    assert!(!game.windows.holding);
+    assert_eq!(game.windows.pointer_at.0, at.0 + 50.0);
+}
+
+#[test]
+fn a_game_can_keep_the_pointer_on_its_window() {
+    let desk = Desk::start("");
+    let mut game = Client::connect(&desk);
+    game.open("game", "Game");
+    let w = &game.windows;
+    let qh = game.queue.handle();
+    let (pointer, surface) = (w.wl_pointer.as_ref().unwrap(), w.list[0].surface.clone());
+    let constraints = w.constraints.as_ref().unwrap();
+    constraints.confine_pointer(&surface, pointer, None, Lifetime::Persistent, &qh, ());
+    // The game is on the left half; the pointer starts in the middle of the screen.
+    desk.input("move -300 0");
+    game.sync();
+    let at = game.windows.pointer_at;
+    // It cannot leave to the left, but still moves down.
+    desk.input("move -5000 30");
+    game.sync();
+    assert_eq!(game.windows.pointer, Some(surface.clone()));
+    assert_eq!(game.windows.pointer_at, (at.0, at.1 + 30.0));
+    // Straight to the left, it stays.
+    desk.input("move -5000 0");
+    game.sync();
+    assert_eq!(game.windows.pointer, Some(surface));
+    assert_eq!(game.windows.pointer_at, (at.0, at.1 + 30.0));
 }

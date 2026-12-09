@@ -70,6 +70,8 @@ use smithay::{
         idle_notify::IdleNotifierState,
         keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
         output::OutputManagerState,
+        pointer_constraints::PointerConstraintsState,
+        relative_pointer::RelativePointerManagerState,
         security_context::SecurityContextState,
         selection::{
             data_device::DataDeviceState, ext_data_control,
@@ -247,6 +249,9 @@ impl InfinityDesk {
         );
         let activation_state = XdgActivationState::new::<Self>(&dh);
         let shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
+        // Games and 3D programs: plain pointer movement, and holding the pointer.
+        RelativePointerManagerState::new::<Self>(&dh);
+        PointerConstraintsState::new::<Self>(&dh);
         VirtualKeyboardManagerState::new::<Self, _>(&dh, trusted);
         // Programs pick the pointer image by name, e.g. the hand over a link.
         CursorShapeManagerState::new::<Self>(&dh);
