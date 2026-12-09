@@ -160,6 +160,8 @@ cargo run --release -- -c firefox    # with a program inside
 - **Focus requests** (xdg-activation): a program with the keyboard can hand it on, e.g. a terminal
   to the browser that opens a link; programs cannot steal the focus on their own. Others only
   mark their window as wanting attention (`urgent`, event `window.urgent`, for bars)
+- **Dialogs of other programs** (xdg-foreign): a portal's file dialog (Firefox, Flatpak programs)
+  opens as the dialog of the window it is for, in its middle
 - **All keys for one program** (keyboard-shortcuts-inhibit): a virtual machine or remote desktop
   gets the shortcuts too while it has the keyboard; Mod + Escape takes them back, or gives them again
   (programs in a sandbox only get them this way)

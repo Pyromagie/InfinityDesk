@@ -77,6 +77,7 @@ use smithay::{
         xdg_activation::{
             XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
         },
+        xdg_foreign::{XdgForeignHandler, XdgForeignState},
     },
 };
 
@@ -302,6 +303,13 @@ impl wlr_data_control::DataControlHandler for InfinityDesk {
 }
 
 impl DndGrabHandler for InfinityDesk {}
+
+/// A file dialog of a portal names the window it belongs to: it opens as that window's dialog.
+impl XdgForeignHandler for InfinityDesk {
+    fn xdg_foreign_state(&mut self) -> &mut XdgForeignState {
+        &mut self.xdg_foreign_state
+    }
+}
 
 /// A program hands on the focus, e.g. a terminal to the browser that opens a link.
 impl XdgActivationHandler for InfinityDesk {

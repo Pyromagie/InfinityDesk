@@ -91,6 +91,7 @@ use smithay::{
         viewporter::ViewporterState,
         virtual_keyboard::VirtualKeyboardManagerState,
         xdg_activation::XdgActivationState,
+        xdg_foreign::XdgForeignState,
     },
 };
 
@@ -214,6 +215,8 @@ pub struct InfinityDesk {
     pub shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
     /// Programs hand on the focus.
     pub activation_state: XdgActivationState,
+    /// A window of one program names a window of another as its parent (file dialogs of portals).
+    pub xdg_foreign_state: XdgForeignState,
     /// Tells programs when nobody is there.
     pub idle_notifier: IdleNotifierState<Self>,
     /// Lets apps leave out their titlebar (see `titlebars` in the config).
@@ -258,6 +261,7 @@ impl InfinityDesk {
             OutputManagementData,
         );
         let activation_state = XdgActivationState::new::<Self>(&dh);
+        let xdg_foreign_state = XdgForeignState::new::<Self>(&dh);
         let shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
         // Games and 3D programs: plain pointer movement, and holding the pointer.
         RelativePointerManagerState::new::<Self>(&dh);
@@ -363,6 +367,7 @@ impl InfinityDesk {
             session_lock_state,
             idle_notifier,
             activation_state,
+            xdg_foreign_state,
             shortcuts_inhibit_state,
             typing_keymap: None,
             urgent: Vec::new(),

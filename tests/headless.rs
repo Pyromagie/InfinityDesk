@@ -72,6 +72,9 @@ use wayland_protocols::{
     xdg::{
         activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1},
         decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1},
+        foreign::zv2::client::{
+            zxdg_exported_v2, zxdg_exporter_v2, zxdg_imported_v2, zxdg_importer_v2,
+        },
         shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base},
     },
 };
@@ -377,6 +380,12 @@ struct Windows {
     frames: u32,
     lock_refused: bool,
     text_inputs: Option<ZwpTextInputManagerV3>,
+    exporter: Option<zxdg_exporter_v2::ZxdgExporterV2>,
+    importer: Option<zxdg_importer_v2::ZxdgImporterV2>,
+    /// The handle of the window exported last (for windows of other programs).
+    exported: Option<String>,
+    /// A handle from another program: the next window opened names that window its parent.
+    foreign_parent: Option<String>,
     /// Like an editor: the text that came from the input method.
     typed: Vec<String>,
     input_methods: Option<ZwpInputMethodManagerV2>,
@@ -463,6 +472,14 @@ impl Client {
         toplevel.set_app_id(app_id.into());
         toplevel.set_title(title.into());
         toplevel.set_parent(parent.map(|p| &w.list[p].toplevel));
+        if let Some(handle) = w.foreign_parent.take() {
+            let imported = w
+                .importer
+                .as_ref()
+                .unwrap()
+                .import_toplevel(handle, &qh, ());
+            imported.set_parent_of(&surface);
+        }
         // Like kitty: it can do without a titlebar of its own.
         let decorations = w.decorations.as_ref().unwrap();
         let decoration = decorations.get_toplevel_decoration(&toplevel, &qh, index);
@@ -689,6 +706,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "zwp_keyboard_shortcuts_inhibit_manager_v1" => {
                     state.shortcuts = Some(registry.bind(name, 1, qh, ()));
                 }
+                "zxdg_exporter_v2" => state.exporter = Some(registry.bind(name, 1, qh, ())),
+                "zxdg_importer_v2" => state.importer = Some(registry.bind(name, 1, qh, ())),
                 "zwp_text_input_manager_v3" => {
                     state.text_inputs = Some(registry.bind(name, 1, qh, ()));
                 }
@@ -1307,6 +1326,24 @@ delegate_noop!(Windows: ignore zwlr_output_configuration_head_v1::ZwlrOutputConf
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Windows: ignore ZwpTextInputManagerV3);
 delegate_noop!(Windows: ignore xdg_positioner::XdgPositioner);
+delegate_noop!(Windows: ignore zxdg_exporter_v2::ZxdgExporterV2);
+delegate_noop!(Windows: ignore zxdg_importer_v2::ZxdgImporterV2);
+delegate_noop!(Windows: ignore zxdg_imported_v2::ZxdgImportedV2);
+
+impl Dispatch<zxdg_exported_v2::ZxdgExportedV2, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &zxdg_exported_v2::ZxdgExportedV2,
+        event: zxdg_exported_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zxdg_exported_v2::Event::Handle { handle } = event {
+            state.exported = Some(handle);
+        }
+    }
+}
 // A window that never draws (see `windows_never_shown_do_not_close`).
 delegate_noop!(Windows: ignore xdg_toplevel::XdgToplevel);
 
@@ -1667,6 +1704,23 @@ fn dialogs_open_in_the_middle_and_do_not_dock() {
     // Not part of the main window's cluster: it stays when that moves.
     desk.eval("local w = find('main') desk.move(w.id, w.x + 500, w.y)");
     assert_eq!(desk.rect("dialog"), dialog);
+}
+
+#[test]
+fn dialogs_of_other_programs_open_as_dialogs() {
+    let desk = Desk::start("");
+    let mut app = Client::connect(&desk);
+    app.open("main", "Main");
+    let qh = app.queue.handle();
+    let exporter = app.windows.exporter.as_ref().unwrap();
+    let _exported = exporter.export_toplevel(&app.windows.list[0].surface, &qh, ());
+    app.sync();
+    // A file dialog of a portal, a program of its own.
+    let mut portal = Client::connect(&desk);
+    portal.windows.foreign_parent = app.windows.exported.clone();
+    portal.open("dialog", "Open file");
+    let (main, dialog) = (desk.rect("main"), desk.rect("dialog"));
+    assert_eq!(dialog, [main[0] - 16 + 640, main[1] - 16 + 300, 640, 480]);
 }
 
 #[test]
