@@ -49,6 +49,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         && (std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some());
     config::set_nested(nested);
     let mut state = InfinityDesk::new(&mut event_loop, display);
+    // Scripts hear about the keyboard layout changing from here on.
+    state.check_keyboard_layout();
 
     if headless {
         // `--headless 2`: that many monitors.

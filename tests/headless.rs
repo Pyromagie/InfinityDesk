@@ -2478,3 +2478,23 @@ fn a_program_can_switch_one_monitor_off_and_on() {
     wlopm.sync();
     assert_eq!(wlopm.windows.powered, Some(Some(true)));
 }
+
+#[test]
+fn scripts_see_and_switch_the_keyboard_layout() {
+    let config = "desk.input { keyboard = { xkb = { layout = 'us,de', options = 'grp:alt_shift_toggle' } } }";
+    let desk = Desk::start(config);
+    let layouts = "local k = desk.keyboard_layouts(); return k.current, #k.names";
+    assert_eq!(desk.eval(layouts), ["1", "2"]);
+    let events = desk.watch();
+    // Connected once the state at the start comes.
+    events.next();
+    assert_eq!(desk.eval("return desk.set_keyboard_layout(2)"), ["true"]);
+    assert_eq!(desk.eval(layouts), ["2", "2"]);
+    // After the rest of the state, the event comes.
+    while events.next() != r#"{"event":"keyboard.layout","windows":[]}"# {}
+    assert_eq!(desk.eval("return desk.set_keyboard_layout(3)"), ["false"]);
+    // Alt+Shift switches back, and scripts hear it.
+    desk.input("key 56 down; key 42 down; key 42 up; key 56 up");
+    assert_eq!(desk.eval(layouts), ["1", "2"]);
+    while events.next() != r#"{"event":"keyboard.layout","windows":[]}"# {}
+}

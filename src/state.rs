@@ -194,6 +194,8 @@ pub struct InfinityDesk {
     pub typing_keymap: Option<smithay::input::keyboard::KeymapFileId>,
     /// Where the key being handled comes from: the real keyboard or a program that types.
     pub key_source: smithay::input::keyboard::KeyboardSource,
+    /// The keyboard layouts and the active one, as scripts were told last.
+    pub keyboard_layout: Option<(Vec<String>, usize)>,
     /// Windows that want attention (asked for the focus without being allowed to).
     pub urgent: Vec<Window>,
     /// Programs asking for all keys.
@@ -344,6 +346,7 @@ impl InfinityDesk {
             shortcuts_inhibit_state,
             typing_keymap: None,
             urgent: Vec::new(),
+            keyboard_layout: None,
             key_source: smithay::input::keyboard::KeyboardSource::MAIN,
             dmabuf_state: DmabufState::new(),
             seat,
@@ -431,6 +434,7 @@ impl InfinityDesk {
             udev.set_cursor_theme(&config);
         }
         let old = std::mem::replace(&mut self.config, config);
+        self.check_keyboard_layout();
         self.redraw_all = true;
         self.emit("config.reloaded", &[], None);
         let outputs: Vec<Output> = self.monitor.outputs().cloned().collect();

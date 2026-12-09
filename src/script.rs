@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// The events scripts can react to, and what their function gets.
-pub const EVENTS: [&str; 12] = [
+pub const EVENTS: [&str; 13] = [
     "window.open",       // (window)
     "window.close",      // (window)
     "window.focus",      // (window), or nothing when no window is active any more
@@ -37,6 +37,7 @@ pub const EVENTS: [&str; 12] = [
     "view.overview",     // (on)
     "output.changed",    // (): monitors connected, disconnected or with other settings
     "config.reloaded",   // ()
+    "keyboard.layout",   // (): another keyboard layout is active, see `keyboard_layouts()`
     "desk.start",        // (): once, after the programs to start were started
 ];
 
@@ -55,7 +56,9 @@ const MAX_ROUNDS: usize = 32;
 /// - `move(id, x, y)`: moves the window's cluster so that the window's top-left corner is at x, y
 /// - `outputs()`: all monitors, `focus_output(name)`: makes that one the current one (true if it
 ///   is there)
-pub const REACHING: [&str; 8] = [
+/// - `keyboard_layouts()`: `{ names = {...}, current = n }`, `set_keyboard_layout(n)`: makes
+///   layout n (from 1) the active one (true if it is there)
+pub const REACHING: [&str; 10] = [
     "run",
     "windows",
     "focused",
@@ -64,6 +67,8 @@ pub const REACHING: [&str; 8] = [
     "move",
     "outputs",
     "focus_output",
+    "keyboard_layouts",
+    "set_keyboard_layout",
 ];
 /// Where, while InfinityDesk calls into Lua, the functions behind `REACHING` are kept.
 const REACH: &str = "infinitydesk.reach";
@@ -406,6 +411,21 @@ impl InfinityDesk {
                 }
                 Ok(i.is_some())
             })?;
+            let keyboard_layouts = scope.create_function(|lua, ()| {
+                let (names, current) = state.borrow_mut().keyboard_layouts();
+                let t = lua.create_table()?;
+                t.set("names", names)?;
+                t.set("current", current + 1)?;
+                Ok(t)
+            })?;
+            let set_keyboard_layout = scope.create_function(|_, n: usize| {
+                let mut s = state.borrow_mut();
+                let there = (1..=s.keyboard_layouts().0.len()).contains(&n);
+                if there {
+                    s.set_keyboard_layout(n - 1);
+                }
+                Ok(there)
+            })?;
             let functions = [
                 run,
                 windows,
@@ -415,6 +435,8 @@ impl InfinityDesk {
                 move_,
                 outputs,
                 focus_output,
+                keyboard_layouts,
+                set_keyboard_layout,
             ];
             for (name, f) in REACHING.into_iter().zip(functions) {
                 t.set(name, f)?;

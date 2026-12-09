@@ -241,7 +241,7 @@ Pyro will in einem eigenen Repo die Dux Modular Shell (`github.com/duxlabs-dev/d
 - ✅ `keyboard-shortcuts-inhibit` (`ShortcutInhibitor`; 9.12.2026, ohne Bildschirm getestet: jedes Programm bekommt es, solange es die Tastatur hat, Programme in einer Sandbox erst nach Mod+Escape; Mod+Escape holt die Kürzel zurück, wie niri), ✅ `cursor-shape` (9.12.2026, kitty genestet geprüft), `color-management` (kleiner; nachsehen, wofür genau)
 - Fokus-Weitergabe an Ebenen mit Tastatur (`WlrKeyboardFocus`, 68 Stellen): exklusiv und auf Abruf. Prüfen, ob unsere layer-shell beides richtig macht.
 
-**Was in `infinitydesk msg` wohl noch fehlt** (prüfen, wenn es dran ist): Übersicht auf/zu als Ereignis und Befehl, Monitore als Ereignis (mit Roadmap 8), Tastaturbelegung als Ereignis und Wechsel, Dringlichkeit von Fenstern, Config neu geladen, Monitore aus/an, Abmelden.
+**Was in `infinitydesk msg` fehlte** (9.12.2026 geprüft und ergänzt: Tastaturbelegung `desk.keyboard_layouts`/`set_keyboard_layout` + Ereignis `keyboard.layout`, Dringlichkeit `urgent`/`window.urgent`; schon da waren Übersicht `view.overview`/`desk.overview`, Monitore `output.changed`, Config `config.reloaded`, Monitore aus `desk.screens_off`, Abmelden `desk.quit`): Übersicht auf/zu als Ereignis und Befehl, Monitore als Ereignis (mit Roadmap 8), Tastaturbelegung als Ereignis und Wechsel, Dringlichkeit von Fenstern, Config neu geladen, Monitore aus/an, Abmelden.
 
 **Vorgehen, wenn es dran ist:** Protokolle in der Reihenfolge Sperre → Leerlauf → Fensterliste → Zwischenablage → Screenshots → Nachtlicht → Monitore bauen, dabei jeweils mit dem passenden DMS-Teil prüfen (wenn möglich auch headless mit einem kleinen Test-Client). Den Fork selbst schreibt Pyro (eigenes Repo).
 

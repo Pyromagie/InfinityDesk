@@ -8,7 +8,7 @@ use smithay::{
         PointerMotionEvent,
     },
     input::{
-        keyboard::{FilterResult, KeyboardSource, Keysym, ModifiersState},
+        keyboard::{FilterResult, KeyboardSource, Keysym, Layout, ModifiersState},
         pointer::{AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent},
     },
     utils::{Logical, Point, SERIAL_COUNTER},
@@ -54,6 +54,37 @@ enum KeyAction {
 }
 
 impl InfinityDesk {
+    /// The names of the keyboard layouts from the config, and the active one (from 0).
+    pub fn keyboard_layouts(&mut self) -> (Vec<String>, usize) {
+        let keyboard = self.seat.get_keyboard().unwrap();
+        keyboard.with_xkb_state(self, |ctx| {
+            let xkb = ctx.xkb().lock().unwrap();
+            let names = xkb.layouts().map(|l| xkb.layout_name(l).to_string());
+            (names.collect(), xkb.active_layout().0 as usize)
+        })
+    }
+
+    pub fn set_keyboard_layout(&mut self, n: usize) {
+        let keyboard = self.seat.get_keyboard().unwrap();
+        keyboard.with_xkb_state(self, |mut ctx| ctx.set_layout(Layout(n as u32)));
+        self.check_keyboard_layout();
+    }
+
+    /// Tells scripts when another layout is active (by a key like Alt+Shift, or a script).
+    pub fn check_keyboard_layout(&mut self) {
+        // A program typing with its own layout does not count.
+        if self.typing_keymap.is_some() {
+            return;
+        }
+        let now = self.keyboard_layouts();
+        if self.keyboard_layout.as_ref() != Some(&now) {
+            let first = self.keyboard_layout.replace(now).is_none();
+            if !first {
+                self.emit("keyboard.layout", &[], None);
+            }
+        }
+    }
+
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
         self.activity(&event);
         match event {
@@ -130,7 +161,10 @@ impl InfinityDesk {
                         }
                         return;
                     }
-                    Some(KeyAction::Nothing) | None => return,
+                    Some(KeyAction::Nothing) | None => {
+                        self.check_keyboard_layout();
+                        return;
+                    }
                 }
                 // Most actions move the view or windows; the pointer stays put on the screen.
                 let screen = self.pointer_screen;

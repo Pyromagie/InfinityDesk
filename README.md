@@ -398,12 +398,15 @@ desk.bind("Mod+Period", function()
     if not o.focused then return desk.focus_output(o.name) end
   end
 end)
+-- Keyboard layouts (from desk.input's xkb layout, e.g. "us,de"): desk.keyboard_layouts() is
+-- { names = { "English (US)", "German" }, current = 1 }; desk.set_keyboard_layout(2) switches.
 -- These and desk.run work only inside functions given to desk.on and desk.bind.
 -- Events and what the function gets: window.open (w), window.close (w), window.focus (w, or
 -- nothing when no window is active), window.title (w; title or app_id changed),
--- window.fullscreen (w, on), window.urgent (w, on; it wants attention), cluster.dock (w, w), cluster.undock (w), view.overview (on),
+-- window.fullscreen (w, on), window.urgent (w, on; it wants attention), cluster.dock (w, w),
+-- cluster.undock (w), view.overview (on),
 -- output.changed (; monitors connected, disconnected or with other settings),
--- config.reloaded (), desk.start ()
+-- config.reloaded (), keyboard.layout (; another layout is active), desk.start ()
 ```
 
 From outside, e.g. from a terminal or a bar inside InfinityDesk, `infinitydesk msg eval` runs Lua
