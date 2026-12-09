@@ -31,7 +31,10 @@ fn cluster_delta(
     pointer_delta: Point<i32, Logical>,
     snap: bool,
 ) -> Point<i32, Logical> {
-    let initial: Vec<Rect> = members.iter().map(|m| m.initial_geo).collect();
+    // Windows closed on the way no longer count.
+    let initial: Vec<Rect> = (members.iter().filter(|m| m.window.alive()))
+        .map(|m| m.initial_geo)
+        .collect();
     let Some(bbox) = initial.iter().copied().reduce(|a, b| a.merge(b)) else {
         return pointer_delta;
     };

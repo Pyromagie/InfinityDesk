@@ -3185,6 +3185,27 @@ fn the_rest_of_a_dragged_cluster_stays_when_the_grabbed_window_closes() {
 }
 
 #[test]
+fn a_window_closed_while_its_cluster_is_dragged_does_not_hold_it_back() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    // At the left edge of the canvas, one left of two.
+    desk.eval("local o = find('one'); desk.move(o.id, 0, 600); desk.focus_window(o.id)");
+    let view = desk.numbers("local v = desk.outputs()[1].view; return v.x, v.y");
+    let two = desk.rect("two");
+    let (x, y) = (two[0] - view[0] + 50, two[1] - view[1] + 50);
+    desk.input(&format!(
+        "move -9999 -9999; move {x} {y}; key {MOD} down; button left down; move 0 10"
+    ));
+    // One closes; two alone may go to the left now.
+    client.close(0);
+    desk.input(&format!("move -300 0; button left up; key {MOD} up"));
+    client.sync();
+    assert_eq!(desk.rect("two")[0], two[0] - 300);
+}
+
+#[test]
 fn a_window_closing_while_dragged_is_gone() {
     // Moving the cluster (grabbed at two), or resizing at the seam of one and two.
     let drags = [
