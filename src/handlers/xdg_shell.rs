@@ -163,7 +163,9 @@ impl XdgShellHandler for InfinityDesk {
         edges: xdg_toplevel::ResizeEdge,
     ) {
         use xdg_toplevel::ResizeEdge as E;
-        let seat = Seat::from_resource(&seat).unwrap();
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else {
+            return;
+        };
         let Some(start_data) = check_grab(&seat, surface.wl_surface(), serial) else {
             return;
         };
@@ -192,7 +194,9 @@ impl XdgShellHandler for InfinityDesk {
 
     /// The client asks to be moved (e.g. dragging its own title bar).
     fn move_request(&mut self, surface: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
-        let seat = Seat::from_resource(&seat).unwrap();
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else {
+            return;
+        };
         let Some(start_data) = check_grab(&seat, surface.wl_surface(), serial) else {
             return;
         };

@@ -251,9 +251,12 @@ pub fn init_udev(
         None => tracing::info!("Explicit sync: the graphics card cannot do it"),
     }
     let gbm = GbmDevice::new(fd)?;
+    // SAFETY: no other code here opens EGL displays (which could close smithay's from under it).
     let egl = unsafe { EGLDisplay::new(gbm.clone())? };
     let render_node = (EGLDevice::device_for_display(&egl).ok())
         .and_then(|d| d.try_get_render_node().ok().flatten());
+    // SAFETY: the context is new and InfinityDesk draws on one thread only, so it is not active
+    // in another thread.
     let renderer = unsafe { GlesRenderer::new(EGLContext::new(&egl)?)? };
 
     // What apps may send: pixel buffers in memory, and GPU buffers (dmabuf).
@@ -774,6 +777,7 @@ impl InfinityDesk {
 
 /// The mode from the config (at its resolution, the refresh rate closest to the wanted one, or
 /// the highest), else the monitor's own resolution at the highest refresh rate it offers there.
+/// `modes` is never empty (see `connected`).
 fn choose_mode(modes: &[DrmMode], wanted: Option<OutputMode>) -> DrmMode {
     let preferred = (modes.iter())
         .find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
