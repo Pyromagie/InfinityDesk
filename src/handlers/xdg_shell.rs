@@ -79,7 +79,8 @@ impl XdgShellHandler for InfinityDesk {
             let closed = middle(&window).unwrap_or_default();
             let next = (self.clusters.neighbors(&window).into_iter())
                 .filter_map(|n| Some((middle(&n)? - closed, n)))
-                .min_by_key(|(d, _)| d.x.pow(2) + d.y.pow(2))
+                // In 64 bits: across the canvas the squares do not fit into 32.
+                .min_by_key(|(d, _)| (d.x as i64).pow(2) + (d.y as i64).pow(2))
                 .map(|(_, n)| n);
             self.clusters.remove(&window);
             if (self.resize_glide.as_ref()).is_some_and(|g| g.toggle.windows.contains(&window)) {
