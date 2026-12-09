@@ -46,9 +46,10 @@ impl SessionLockHandler for InfinityDesk {
         self.end_switching();
         self.gesture = None;
         self.resize_hint.clear();
-        // A button held on a bar, or a pen on a program, does not keep it behind the lock.
+        // A button held on a bar, a pen or a finger on a program, does not keep it behind the lock.
         self.held_unzoomed = None;
         self.pen_held = None;
+        self.touch_cancel();
         self.cursor = CursorIcon::Default;
         for monitor in &mut self.monitor.list {
             monitor.layout_menu = None;

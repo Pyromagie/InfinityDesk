@@ -26,7 +26,7 @@ use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
     protocol::{
         wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry,
-        wl_seat, wl_shm, wl_shm_pool, wl_surface,
+        wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch,
     },
 };
 use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
@@ -361,6 +361,8 @@ struct Windows {
     /// Like a drawing program: what it heard from the pen (see `use_pen`).
     tablets: Option<ZwpTabletManagerV2>,
     pen: Vec<String>,
+    /// What it heard from fingers on the touchscreen.
+    touch: Vec<String>,
     /// Like a game: where the pointer is on its surface, the plain movements it got, and whether
     /// it holds the pointer.
     pointer_at: (f64, f64),
@@ -784,6 +786,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                     let seat: wl_seat::WlSeat = registry.bind(name, 1, qh, ());
                     seat.get_keyboard(qh, ());
                     state.wl_pointer = Some(seat.get_pointer(qh, ()));
+                    seat.get_touch(qh, ());
                     state.seat = Some(seat);
                 }
                 _ => {}
@@ -956,6 +959,26 @@ impl Dispatch<zwlr_output_manager_v1::ZwlrOutputManagerV1, ()> for Windows {
     wayland_client::event_created_child!(Windows, zwlr_output_manager_v1::ZwlrOutputManagerV1, [
         zwlr_output_manager_v1::EVT_HEAD_OPCODE => (zwlr_output_head_v1::ZwlrOutputHeadV1, ()),
     ]);
+}
+
+impl Dispatch<wl_touch::WlTouch, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &wl_touch::WlTouch,
+        event: wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use wl_touch::Event;
+        state.touch.push(match event {
+            Event::Down { id, x, y, .. } => format!("down {id} {x} {y}"),
+            Event::Motion { id, x, y, .. } => format!("motion {id} {x} {y}"),
+            Event::Up { id, .. } => format!("up {id}"),
+            Event::Cancel => "cancel".into(),
+            _ => return,
+        });
+    }
 }
 
 delegate_noop!(Windows: ignore ZwpTabletManagerV2);
@@ -3538,5 +3561,73 @@ fn the_pen_drags_windows_with_mod() {
     assert!(
         pen.contains(&"out".into()) && !pen.contains(&"down".into()),
         "{pen:?}"
+    );
+}
+
+#[test]
+fn fingers_stay_with_the_program_they_touched() {
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    client.sync();
+    let (x, y) = on_screen(&desk, "one", 100, 50);
+    let (ox, oy) = on_screen(&desk, "two", 100, 50);
+    // Two fingers on one: the first one goes over into two, still one gets it.
+    desk.input(&format!(
+        "touch down 0 {x} {y}; touch down 1 {} {y}; touch frame 0 0 0; \
+         touch move 0 {ox} {oy}; touch frame 0 0 0; touch up 0 0 0; touch up 1 0 0; touch frame 0 0 0",
+        x + 20
+    ));
+    client.sync();
+    let far = format!("motion 0 {} {}", 100 + ox - x, 50 + oy - y);
+    let expected = ["down 0 100 50", "down 1 120 50", &far, "up 0", "up 1"];
+    assert_eq!(client.windows.touch, expected);
+    assert!(client.has_keyboard(0), "touching focuses");
+}
+
+#[test]
+fn a_finger_on_the_empty_canvas_pans() {
+    let desk = Desk::start("");
+    let view = || desk.numbers("local v = desk.outputs()[1].view return v.x, v.y");
+    let before = view();
+    desk.input("touch down 0 500 500; touch move 0 450 400; touch move 0 400 450; touch up 0 0 0");
+    assert_eq!(view(), [before[0] + 100, before[1] + 50]);
+}
+
+#[test]
+fn the_lock_takes_the_fingers_away() {
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.sync();
+    let (x, y) = on_screen(&desk, "one", 100, 50);
+    desk.input(&format!("touch down 0 {x} {y}; touch frame 0 0 0"));
+    let mut locker = Client::connect(&desk);
+    locker.lock();
+    desk.input(&format!("touch move 0 {} {y}; touch up 0 0 0", x + 10));
+    client.sync();
+    // Cancelled with one last motion in place (see `touch_cancel`), then nothing.
+    let expected = ["down 0 100 50", "motion 0 100 50", "cancel"];
+    assert_eq!(client.windows.touch, expected);
+}
+
+#[test]
+fn a_finger_in_the_overview_chooses_the_window() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    desk.eval("desk.run(desk.overview)");
+    let (x, y) = on_screen(&desk, "one", 100, 50);
+    desk.input(&format!(
+        "touch down 0 {x} {y}; touch up 0 0 0; touch frame 0 0 0"
+    ));
+    assert_eq!(desk.eval("return desk.focused().app_id"), [r#""one""#]);
+    assert_eq!(desk.numbers("return desk.outputs()[1].view.zoom"), [1]);
+    client.sync();
+    assert!(
+        client.windows.touch.is_empty(),
+        "the finger is not passed on"
     );
 }

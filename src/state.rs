@@ -32,7 +32,7 @@ use crate::{
     xwayland::XDisplay,
 };
 use smithay::{
-    backend::renderer::element::RenderElementStates,
+    backend::{input::TouchSlot, renderer::element::RenderElementStates},
     desktop::{
         PopupManager, Space, Window, WindowSurfaceType, layer_map_for_output,
         space::SpaceElement,
@@ -154,6 +154,10 @@ pub struct InfinityDesk {
     /// The program a pen touches (tip down): it keeps the pen until the tip lifts, like a mouse
     /// button held (with its place on the canvas).
     pub pen_held: Option<(WlSurface, Point<f64, Logical>)>,
+    /// The finger panning the view (on the empty canvas), and the spot of the canvas it holds.
+    pub touch_pan: Option<(TouchSlot, Point<f64, Logical>)>,
+    /// The fingers on programs, with their last place on the canvas (see `touch_cancel`).
+    pub fingers: Vec<(TouchSlot, Point<f64, Logical>)>,
     /// The pointer image the app under the pointer asks for.
     pub client_cursor: CursorImageStatus,
     /// The screen, GPU and input devices when running standalone (`None`: nested).
@@ -307,6 +311,7 @@ impl InfinityDesk {
                 .expect("the default keyboard layout must work");
         }
         seat.add_pointer();
+        seat.add_touch();
 
         let socket_name = Self::init_wayland_listener(display, event_loop);
 
@@ -345,6 +350,8 @@ impl InfinityDesk {
             pointer_screen: (0.0, 0.0).into(),
             held_unzoomed: None,
             pen_held: None,
+            touch_pan: None,
+            fingers: Vec::new(),
             client_cursor: CursorImageStatus::default_named(),
             udev: None,
             headless: false,

@@ -26,6 +26,7 @@ mod script;
 mod state;
 mod tablet;
 mod test_input;
+mod touch;
 mod udev;
 mod winit;
 mod xwayland;

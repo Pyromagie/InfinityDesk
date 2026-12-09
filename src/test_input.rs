@@ -1,4 +1,4 @@
-//! Made-up mouse, keyboard and monitor plugs for the end-to-end tests (`--headless` only): `infinitydesk msg
+//! Made-up mouse, keyboard, pen, touchscreen and monitor plugs for the end-to-end tests (`--headless` only): `infinitydesk msg
 //! input '<event>'` acts like a real device.
 
 use std::path::PathBuf;
@@ -10,7 +10,8 @@ use smithay::{
         Keycode, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, ProximityState,
         TabletToolAxisEvent, TabletToolButtonEvent, TabletToolCapabilities, TabletToolDescriptor,
         TabletToolEvent, TabletToolProximityEvent, TabletToolTipEvent, TabletToolTipState,
-        TabletToolType, UnusedEvent,
+        TabletToolType, TouchCancelEvent, TouchDownEvent, TouchEvent, TouchFrameEvent,
+        TouchMotionEvent, TouchSlot, TouchUpEvent, UnusedEvent,
     },
     utils::{Logical, Point},
 };
@@ -23,6 +24,8 @@ impl InfinityDesk {
     /// - `button <left|right> <down|up>`, `key <code> <down|up>` (linux/input-event-codes.h)
     /// - `pen <in|out|move|down|up|button-down|button-up> <x> <y>`: a pen on a tablet that covers
     ///   the screen, at x, y on the screen (`down` with half the pressure)
+    /// - `touch <down|move|up> <finger> <x> <y>` (then `touch frame 0 0 0`), `touch cancel 0 0 0`: a
+    ///   touchscreen over the screen
     /// - `plug <name>`, `unplug <name>`: a monitor is connected or disconnected
     pub fn test_input(&mut self, events: &str) -> Result<String, String> {
         for text in events.split(';') {
@@ -89,6 +92,20 @@ fn parse(text: &str) -> Option<InputEvent<TestInput>> {
                 _ => return None,
             }
         }
+        ["touch", what, slot, x, y] => {
+            let event = Touch {
+                slot: slot.parse().ok()?,
+                at: point(x, y)?,
+            };
+            match what {
+                "down" => InputEvent::TouchDown { event },
+                "move" => InputEvent::TouchMotion { event },
+                "up" => InputEvent::TouchUp { event },
+                "frame" => InputEvent::TouchFrame { event },
+                "cancel" => InputEvent::TouchCancel { event },
+                _ => return None,
+            }
+        }
         _ => return None,
     })
 }
@@ -110,11 +127,11 @@ impl InputBackend for TestInput {
     type GesturePinchEndEvent = UnusedEvent;
     type GestureHoldBeginEvent = UnusedEvent;
     type GestureHoldEndEvent = UnusedEvent;
-    type TouchDownEvent = UnusedEvent;
-    type TouchUpEvent = UnusedEvent;
-    type TouchMotionEvent = UnusedEvent;
-    type TouchCancelEvent = UnusedEvent;
-    type TouchFrameEvent = UnusedEvent;
+    type TouchDownEvent = Touch;
+    type TouchUpEvent = Touch;
+    type TouchMotionEvent = Touch;
+    type TouchCancelEvent = Touch;
+    type TouchFrameEvent = Touch;
     type TabletToolAxisEvent = Pen;
     type TabletToolProximityEvent = Pen;
     type TabletToolTipEvent = Pen;
@@ -161,6 +178,10 @@ struct Key {
     code: u32,
     down: bool,
 }
+struct Touch {
+    slot: u32,
+    at: Point<f64, Logical>,
+}
 struct Pen {
     what: String,
     at: Point<f64, Logical>,
@@ -179,7 +200,7 @@ macro_rules! event {
         }
     )*};
 }
-event!(Motion Scroll Button Key Pen);
+event!(Motion Scroll Button Key Pen Touch);
 
 impl PointerMotionEvent<TestInput> for Motion {
     fn delta_x(&self) -> f64 {
@@ -386,3 +407,34 @@ impl TabletToolButtonEvent<TestInput> for Pen {
         }
     }
 }
+
+impl AbsolutePositionEvent<TestInput> for Touch {
+    fn x(&self) -> f64 {
+        self.at.x
+    }
+
+    fn y(&self) -> f64 {
+        self.at.y
+    }
+
+    // Already on the screen.
+    fn x_transformed(&self, _width: i32) -> f64 {
+        self.at.x
+    }
+
+    fn y_transformed(&self, _height: i32) -> f64 {
+        self.at.y
+    }
+}
+
+impl TouchEvent<TestInput> for Touch {
+    fn slot(&self) -> TouchSlot {
+        Some(self.slot).into()
+    }
+}
+
+impl TouchDownEvent<TestInput> for Touch {}
+impl TouchMotionEvent<TestInput> for Touch {}
+impl TouchUpEvent<TestInput> for Touch {}
+impl TouchCancelEvent<TestInput> for Touch {}
+impl TouchFrameEvent<TestInput> for Touch {}

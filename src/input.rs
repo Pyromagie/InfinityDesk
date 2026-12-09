@@ -309,6 +309,11 @@ impl InfinityDesk {
             InputEvent::TabletToolTip { event, .. } => self.pen_tip::<I>(event),
             InputEvent::TabletToolButton { event, .. } => self.pen_button::<I>(event),
             InputEvent::DeviceRemoved { device } => self.tablet_removed(&device),
+            InputEvent::TouchDown { event, .. } => self.touch_down::<I>(event),
+            InputEvent::TouchMotion { event, .. } => self.touch_motion::<I>(event),
+            InputEvent::TouchUp { event, .. } => self.touch_up::<I>(event),
+            InputEvent::TouchFrame { .. } => self.seat.get_touch().unwrap().frame(self),
+            InputEvent::TouchCancel { .. } => self.touch_cancel(),
 
             _ => {}
         }
@@ -354,15 +359,8 @@ impl InfinityDesk {
         // The template menu: a click on a slot chooses it, a click outside closes the menu.
         // Only presses are taken, so a drag still running gets its release.
         if self.monitor.layout_menu.is_some() && button_state == ButtonState::Pressed && !locked {
-            let screen = self.monitor.canvas.screen_size();
             let on_screen = self.monitor.canvas.canvas_to_screen(location);
-            match layout::menu_hit(screen, on_screen) {
-                Some((t, s)) => self.choose_template(t, Some(s)),
-                None if !layout::menu_panel(screen).to_f64().contains(on_screen) => {
-                    self.monitor.layout_menu = None;
-                }
-                None => {}
-            }
+            self.menu_click(on_screen);
             let canvas = self.monitor.canvas.screen_to_canvas(on_screen);
             self.pointer_moved(canvas, time);
             return true;
@@ -499,6 +497,18 @@ impl InfinityDesk {
             self.pointer_moved(self.monitor.canvas.screen_to_canvas(screen), time);
         }
         pointer.is_grabbed()
+    }
+
+    /// A click (or a finger) on the template menu: a slot chooses it, outside closes the menu.
+    pub fn menu_click(&mut self, on_screen: Point<f64, Logical>) {
+        let screen = self.monitor.canvas.screen_size();
+        match layout::menu_hit(screen, on_screen) {
+            Some((t, s)) => self.choose_template(t, Some(s)),
+            None if !layout::menu_panel(screen).to_f64().contains(on_screen) => {
+                self.monitor.layout_menu = None;
+            }
+            None => {}
+        }
     }
 
     /// Runs a shortcut's action. Window actions work on the window with the keyboard focus,
