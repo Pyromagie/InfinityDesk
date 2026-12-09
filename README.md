@@ -477,8 +477,11 @@ Every push is checked on GitHub the same way as before a commit: `cargo fmt --ch
 
 Started inside a session (`WAYLAND_DISPLAY` or `DISPLAY` set), InfinityDesk opens as a window
 there. Started from a text console, it takes over the screen and the input devices:
-`target/release/infinitydesk 2> ~/infinitydesk.log`. It uses the first graphics card with a
-monitor connected (`INFINITYDESK_DRM_DEVICE=/dev/dri/cardN` picks one) and all monitors on it. The pointer image comes
+`exec target/release/infinitydesk 2> ~/infinitydesk.log`. With `exec`, the console's shell
+becomes InfinityDesk: should it crash, the console logs out instead of showing a shell that is
+logged in, which would get past the screen lock (the login screen and the session script do
+this already). It uses the first graphics card with a monitor connected
+(`INFINITYDESK_DRM_DEVICE=/dev/dri/cardN` picks one) and all monitors on it. The pointer image comes
 from `desk.cursor` in the config, else from `XCURSOR_THEME` and `XCURSOR_SIZE`.
 
 ## Code overview
