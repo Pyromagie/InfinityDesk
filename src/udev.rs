@@ -742,7 +742,30 @@ fn choose_mode(modes: &[DrmMode], wanted: Option<OutputMode>) -> DrmMode {
     }
 }
 
-/// How long a frame is shown at this refresh rate.
+/// How long a frame is shown at this refresh rate (some monitors say 0 Hz: then 60).
 fn frame_time(mode: WlMode) -> Duration {
-    Duration::from_secs_f64(1000.0 / mode.refresh as f64)
+    let millihertz = if mode.refresh > 0 {
+        mode.refresh
+    } else {
+        60_000
+    };
+    Duration::from_secs_f64(1000.0 / millihertz as f64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monitors_without_a_refresh_rate_get_60_hz() {
+        let mode = |refresh| WlMode {
+            size: (1920, 1080).into(),
+            refresh,
+        };
+        assert_eq!(
+            frame_time(mode(144_000)),
+            Duration::from_secs_f64(1.0 / 144.0)
+        );
+        assert_eq!(frame_time(mode(0)), frame_time(mode(60_000)));
+    }
 }
