@@ -29,7 +29,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use smithay::reexports::rustix::io::{FdFlags, fcntl_setfd};
+use smithay::reexports::rustix::{
+    io::{FdFlags, fcntl_setfd},
+    net::{Shutdown, shutdown},
+};
 
 /// If xwayland-satellite stops sooner after starting, it is not started again (it would likely
 /// stop again right away, e.g. for a missing library).
@@ -118,19 +121,29 @@ impl XDisplay {
                         "xwayland-satellite stopped right after starting ({status}), \
                          no new X11 programs until InfinityDesk is restarted"
                     );
-                    return;
+                    return refuse(fds);
                 }
                 tracing::warn!("xwayland-satellite stopped ({status}), starting it again");
                 child = match spawn_satellite(&name, fds, &wayland_socket) {
                     Ok(child) => child,
                     Err(err) => {
                         tracing::warn!("No X11 programs: cannot start xwayland-satellite: {err}");
-                        return;
+                        return refuse(fds);
                     }
                 };
             }
         }));
         true
+    }
+}
+
+/// Without xwayland-satellite nothing answers on the sockets: X11 programs that connect are
+/// refused right away instead of waiting for ever.
+fn refuse(fds: [i32; 2]) {
+    for fd in fds {
+        // SAFETY: the sockets stay open as long as InfinityDesk runs (see `run_satellite`).
+        let fd = unsafe { BorrowedFd::borrow_raw(fd) };
+        let _ = shutdown(fd, Shutdown::Read);
     }
 }
 
