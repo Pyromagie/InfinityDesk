@@ -8,6 +8,12 @@ get around. Think of a desk you can spread your work out on, with the screen as 
 Inspired by [niri](https://github.com/niri-wm/niri) (freedom to scroll horizontally), taken one
 step further into two dimensions. Built in Rust on [Smithay](https://github.com/Smithay/smithay).
 
+![Three clusters of windows on the canvas, zoomed out in the overview](docs/canvas.png)
+*The overview: three clusters spread out on the canvas.*
+
+![A cluster of three windows docked edge to edge, the active one framed](docs/cluster.png)
+*A cluster up close: windows docked edge to edge, the active one framed.*
+
 > **Status: early development.** InfinityDesk can be chosen as a session in your login screen
 > or tried as a window inside your current session. The standalone session is new
 > (several monitors untested on real hardware).
@@ -287,6 +293,10 @@ Settings are read from `~/.config/infinitydesk/init.lua` (Lua 5.4; respects
 it right away, no restart needed. It can be split into modules in the same folder:
 `require("keys")` reads `keys.lua` (or `keys/init.lua`) there, and saving a module applies it too.
 Everything is optional; these are the defaults:
+
+> **Stable from version 0.1:** settings, actions, functions and events only get added. If one
+> is ever renamed or removed, the release before says so, and the old name keeps working
+> until then.
 
 ```lua
 local desk = require("infinitydesk")
