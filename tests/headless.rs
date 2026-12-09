@@ -2307,6 +2307,19 @@ fn menus_wanting_input_while_locked_close() {
 }
 
 #[test]
+fn a_bar_held_when_the_lock_comes_loses_the_pointer() {
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    client.open_bar(KeyboardInteractivity::None);
+    desk.input("move -9999 -9999; move 100 20; button left down");
+    let mut locker = Client::connect(&desk);
+    locker.lock();
+    desk.input("move 300 300");
+    client.sync();
+    assert_eq!(client.windows.pointer, None);
+}
+
+#[test]
 fn menus_of_bars_stay_on_the_screen() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);

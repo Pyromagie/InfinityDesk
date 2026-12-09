@@ -46,6 +46,8 @@ impl SessionLockHandler for InfinityDesk {
         self.end_switching();
         self.gesture = None;
         self.resize_hint.clear();
+        // A button held on a bar does not keep the pointer behind the lock.
+        self.held_unzoomed = None;
         self.cursor = CursorIcon::Default;
         for monitor in &mut self.monitor.list {
             monitor.layout_menu = None;
@@ -63,6 +65,7 @@ impl SessionLockHandler for InfinityDesk {
     fn unlock(&mut self) {
         tracing::info!("The screen is unlocked");
         self.lock = None;
+        self.held_unzoomed = None;
         for monitor in &mut self.monitor.list {
             monitor.lock_surface = None;
         }
