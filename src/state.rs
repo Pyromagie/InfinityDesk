@@ -78,6 +78,7 @@ use smithay::{
         shm::ShmState,
         socket::ListeningSocketSource,
         viewporter::ViewporterState,
+        virtual_keyboard::VirtualKeyboardManagerState,
         xdg_activation::XdgActivationState,
     },
 };
@@ -179,6 +180,10 @@ pub struct InfinityDesk {
     pub fractional_scale_state: FractionalScaleManagerState,
     /// Lets a program lock the screen.
     pub session_lock_state: SessionLockManagerState,
+    /// The layout of the program that typed last, while it is in use (see `use_keymap`).
+    pub typing_keymap: Option<smithay::input::keyboard::KeymapFileId>,
+    /// Where the key being handled comes from: the real keyboard or a program that types.
+    pub key_source: smithay::input::keyboard::KeyboardSource,
     /// Programs asking for all keys.
     pub shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
     /// Programs hand on the focus.
@@ -223,6 +228,7 @@ impl InfinityDesk {
         dh.create_global::<Self, ZwlrGammaControlManagerV1, _>(1, GammaData);
         let activation_state = XdgActivationState::new::<Self>(&dh);
         let shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
+        VirtualKeyboardManagerState::new::<Self, _>(&dh, trusted);
         // Programs pick the pointer image by name, e.g. the hand over a link.
         CursorShapeManagerState::new::<Self>(&dh);
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
@@ -316,6 +322,8 @@ impl InfinityDesk {
             idle_notifier,
             activation_state,
             shortcuts_inhibit_state,
+            typing_keymap: None,
+            key_source: smithay::input::keyboard::KeyboardSource::MAIN,
             dmabuf_state: DmabufState::new(),
             seat,
         }
@@ -373,6 +381,9 @@ impl InfinityDesk {
         {
             tracing::warn!("Keyboard layout from the config failed ({err:?}), keeping the old one");
             k.xkb = self.config.keyboard.xkb.clone();
+        } else if k.xkb != self.config.keyboard.xkb {
+            // The layout of the config is in use now, not the one of a program that typed.
+            self.typing_keymap = None;
         }
         keyboard.change_repeat_info(k.repeat_rate, k.repeat_delay);
         if config.canvas_size != self.config.canvas_size {

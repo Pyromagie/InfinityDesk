@@ -234,7 +234,7 @@ Pyro will in einem eigenen Repo die Dux Modular Shell (`github.com/duxlabs-dev/d
 - `ext-session-lock` (Sperrbildschirm, `WlSessionLock`)
 - `ext-idle-notify` und `idle-inhibit` (Leerlauf, `IdleMonitor`/`IdleInhibitor`)
 - `wlr-foreign-toplevel-management` (Fensterliste, Taskleiste, Dock; `ToplevelManager`, 39 Stellen)
-- `ext-data-control` (Zwischenablage-Verlauf, im Go-Teil), `virtual-keyboard` (Einfügen per Tastendruck aus dem Verlauf)
+- `ext-data-control` (Zwischenablage-Verlauf, im Go-Teil), ✅ `virtual-keyboard` (Einfügen per Tastendruck aus dem Verlauf; 9.12.2026, ohne Bildschirm und mit wtype genestet getestet: eigene Belegung des Programms gilt für seine Tasten, die echte Tastatur bekommt danach wieder die aus der Config; Tastenkürzel gehen auch getippt; nicht in der Sandbox)
 - `wlr-screencopy` (Screenshots, Bereichsauswahl, Vorschau; Go-Teil und `ScreencopyView`)
 - `wlr-gamma-control` (Nachtlicht) — **neu**, stand noch nicht auf Roadmap 9
 - `wlr-output-management` und `wlr-output-power-management` (Monitor-Einstellungen, Monitore aus)

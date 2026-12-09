@@ -8,7 +8,7 @@ use smithay::{
         PointerMotionEvent,
     },
     input::{
-        keyboard::{FilterResult, Keysym, ModifiersState},
+        keyboard::{FilterResult, KeyboardSource, Keysym, ModifiersState},
         pointer::{AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent},
     },
     utils::{Logical, Point, SERIAL_COUNTER},
@@ -59,9 +59,15 @@ impl InfinityDesk {
         match event {
             InputEvent::Keyboard { event, .. } => {
                 let pressed = event.state() == KeyState::Pressed;
+                let source = self.key_source;
+                if source == KeyboardSource::MAIN {
+                    // The real keyboard has the layout from the config.
+                    self.use_keymap(None);
+                }
                 let keyboard = self.seat.get_keyboard().unwrap();
                 let inhibited = self.shortcuts_inhibitor().is_some_and(|i| i.is_active());
-                let action = keyboard.input(
+                let action = keyboard.input_from_source(
+                    source,
                     self,
                     event.key_code(),
                     event.state(),

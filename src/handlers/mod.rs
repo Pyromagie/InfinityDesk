@@ -14,10 +14,15 @@ pub use xdg_shell::app_id_and_title;
 use std::{sync::Arc, time::Duration};
 
 use smithay::{
-    backend::{allocator::dmabuf::Dmabuf, renderer::ImportDma},
+    backend::{
+        allocator::dmabuf::Dmabuf,
+        input::{Event, InputEvent},
+        renderer::ImportDma,
+    },
     input::{
         Seat, SeatHandler, SeatState,
         dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
+        keyboard::{KeyboardSource, KeymapFile},
         pointer::{CursorImageStatus, Focus},
         tablet::TabletSeatHandler,
     },
@@ -55,6 +60,9 @@ use smithay::{
             wlr_data_control,
         },
         shell::xdg::{ToplevelSurface, decoration::XdgDecorationHandler},
+        virtual_keyboard::{
+            VirtualKeyboardBackend, VirtualKeyboardHandler, VirtualKeyboardSpecialEvent,
+        },
         xdg_activation::{
             XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
         },
@@ -111,6 +119,65 @@ impl InfinityDesk {
     pub fn shortcuts_inhibitor(&self) -> Option<KeyboardShortcutsInhibitor> {
         let focus = self.seat.get_keyboard()?.current_focus()?;
         self.seat.keyboard_shortcuts_inhibitor_for_surface(&focus)
+    }
+}
+
+/// Programs type (an on-screen keyboard, the clipboard history pasting with Ctrl+V, wtype).
+/// Their keys count like real ones, shortcuts too. Not for programs in a sandbox.
+impl VirtualKeyboardHandler for InfinityDesk {
+    fn process_virtual_keyboard_event(&mut self, event: InputEvent<VirtualKeyboardBackend>) {
+        let device = match &event {
+            InputEvent::Keyboard { event } => event.device(),
+            InputEvent::Special(VirtualKeyboardSpecialEvent::Modifiers { device, .. }) => {
+                device.clone()
+            }
+            _ => return,
+        };
+        // Its keys mean what its own layout says.
+        self.use_keymap(device.keymap());
+        match event {
+            InputEvent::Special(VirtualKeyboardSpecialEvent::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            }) => {
+                let keyboard = self.seat.get_keyboard().unwrap();
+                keyboard.with_xkb_state(self, |mut xkb| {
+                    xkb.set_modifier_mask(mods_depressed, mods_latched, mods_locked, group)
+                });
+            }
+            event => {
+                // Held keys of the real keyboard and of this one are counted apart.
+                self.key_source = device.source();
+                self.process_input_event(event);
+                self.key_source = KeyboardSource::MAIN;
+            }
+        }
+    }
+}
+
+impl InfinityDesk {
+    /// Reads keys with the layout of a program that types (`Some`), or with the one from the
+    /// config. Changing it tells all programs, so only when it differs.
+    pub fn use_keymap(&mut self, keymap: Option<KeymapFile>) {
+        let id = keymap.as_ref().map(|k| k.id());
+        if id == self.typing_keymap {
+            return;
+        }
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let result = match keymap {
+            Some(keymap) => keyboard.set_keymap_from_keymap_file(self, keymap),
+            None => {
+                let xkb = self.config.keyboard.xkb.with_system_default();
+                keyboard.set_xkb_config(self, xkb.to_smithay())
+            }
+        };
+        if let Err(err) = result {
+            tracing::warn!("Changing the keyboard layout failed: {err:?}");
+        }
+        self.typing_keymap = id;
     }
 }
 

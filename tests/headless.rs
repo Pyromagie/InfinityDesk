@@ -7,8 +7,11 @@ use std::{
     fs::File,
     io::{BufRead, BufReader, Read, Write},
     os::{
-        fd::AsFd,
-        unix::{fs::PermissionsExt, net::UnixStream},
+        fd::{AsFd, OwnedFd},
+        unix::{
+            fs::{FileExt, PermissionsExt},
+            net::UnixStream,
+        },
     },
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Command, Stdio},
@@ -56,6 +59,10 @@ use wayland_protocols::{
         decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1},
         shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
     },
+};
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
+    zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,
+    zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
 use wayland_protocols_wlr::{
     foreign_toplevel::v1::client::{
@@ -306,6 +313,9 @@ struct Windows {
     shortcuts: Option<ShortcutsManager>,
     /// Whether it has all keys now.
     all_keys: bool,
+    /// The keyboard layouts it was told, the last one in use.
+    keymaps: Vec<(OwnedFd, u32)>,
+    typing: Option<ZwpVirtualKeyboardManagerV1>,
     /// The keys pressed and let go here.
     keys: Vec<u32>,
     /// Like swaylock: what it heard about the lock it asked for last.
@@ -621,6 +631,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "zwp_keyboard_shortcuts_inhibit_manager_v1" => {
                     state.shortcuts = Some(registry.bind(name, 1, qh, ()));
                 }
+                "zwp_virtual_keyboard_manager_v1" => {
+                    state.typing = Some(registry.bind(name, 1, qh, ()));
+                }
                 "xdg_activation_v1" => state.activation = Some(registry.bind(name, 1, qh, ())),
                 "zwlr_gamma_control_manager_v1" => {
                     state.gamma = Some(registry.bind(name, 1, qh, ()));
@@ -677,6 +690,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Windows {
             }
             wl_keyboard::Event::Leave { .. } => state.focus = None,
             wl_keyboard::Event::Key { key, .. } => state.keys.push(key),
+            wl_keyboard::Event::Keymap { fd, size, .. } => state.keymaps.push((fd, size)),
             _ => {}
         }
     }
@@ -1046,6 +1060,8 @@ delegate_noop!(Windows: ignore zxdg_decoration_manager_v1::ZxdgDecorationManager
 delegate_noop!(Windows: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
 delegate_noop!(Windows: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(Windows: ignore ShortcutsManager);
+delegate_noop!(Windows: ignore ZwpVirtualKeyboardManagerV1);
+delegate_noop!(Windows: ignore ZwpVirtualKeyboardV1);
 delegate_noop!(Windows: ignore zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1);
 delegate_noop!(Windows: ignore zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1);
 delegate_noop!(Windows: ignore wp_security_context_manager_v1::WpSecurityContextManagerV1);
@@ -1981,7 +1997,7 @@ fn programs_in_a_sandbox_have_no_access_to_others() {
     let mut inside = Client::connect_to(&desk, &socket);
     let w = &inside.windows;
     assert!(w.lock_manager.is_none() && w.window_list.is_none() && w.screencopy.is_none());
-    assert!(w.gamma.is_none());
+    assert!(w.gamma.is_none() && w.typing.is_none());
     assert!(w.data_control.is_none() && w.layer_shell.is_none() && w.security.is_none());
     // Everything else is there.
     assert!(w.primary.is_some() && w.idle_notifier.is_some());
@@ -2149,4 +2165,58 @@ fn a_program_can_have_all_keys_until_mod_escape() {
     assert!(!vm.windows.all_keys);
     mod_q(&mut vm);
     assert_eq!(windows(), ["0"]);
+}
+
+#[test]
+fn programs_can_type_with_their_own_layout() {
+    let desk = Desk::start("");
+    let mut app = Client::connect(&desk);
+    app.open("app", "App");
+    let mut wtype = Client::connect(&desk);
+    let w = &wtype.windows;
+    let keyboard = (w.typing.as_ref().unwrap()).create_virtual_keyboard(
+        w.seat.as_ref().unwrap(),
+        &wtype.queue.handle(),
+        (),
+    );
+    // A layout of its own: the app's with B on the A key.
+    let (fd, size) = app.windows.keymaps.last().unwrap();
+    let mut text = vec![0; *size as usize];
+    File::from(fd.try_clone().unwrap())
+        .read_exact_at(&mut text, 0)
+        .unwrap();
+    let text = String::from_utf8(text).unwrap();
+    let b_on_a = |line| match str::trim_start(line).starts_with("key <AC01>") {
+        true => "key <AC01> { [ b, B ] };",
+        false => line,
+    };
+    let text = text
+        .lines()
+        .map(b_on_a)
+        .collect::<Vec<_>>()
+        .join("\n")
+        .into_bytes();
+    let mut file = tempfile(&desk.dir, 0);
+    file.write_all(&text).unwrap();
+    let format = wl_keyboard::KeymapFormat::XkbV1 as u32;
+    keyboard.keymap(format, file.as_fd(), text.len() as u32);
+    let type_a = |wtype: &mut Client, app: &mut Client| {
+        keyboard.key(0, 30, 1);
+        keyboard.key(0, 30, 0);
+        wtype.sync();
+        app.sync();
+    };
+    app.keys();
+    let told = app.windows.keymaps.len();
+    type_a(&mut wtype, &mut app);
+    assert_eq!(app.keys(), [30, 30]);
+    // The app was told the layout once, not again for the next key.
+    assert_eq!(app.windows.keymaps.len(), told + 1);
+    type_a(&mut wtype, &mut app);
+    assert_eq!(app.windows.keymaps.len(), told + 1);
+    // The real keyboard has its own layout again.
+    press(&desk, 30);
+    app.sync();
+    assert_eq!(app.keys(), [30, 30, 30, 30]);
+    assert_eq!(app.windows.keymaps.len(), told + 2);
 }
