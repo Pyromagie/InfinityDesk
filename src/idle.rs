@@ -59,6 +59,10 @@ impl InfinityDesk {
     pub fn switch_screens_off(&mut self) {
         if self.udev.is_some() || self.headless {
             self.screens_off = self.darken_screens();
+            if self.screens_off {
+                // Nothing to copy until the screens are on again.
+                self.fail_copies(None);
+            }
             match self.screens_off {
                 // Nothing is shown any more.
                 true => self.confirm_lock(),

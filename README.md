@@ -149,6 +149,8 @@ cargo run --release -- -c firefox    # with a program inside
   clipboard history tools like cliphist (data-control)
 - **Sandboxes:** programs in Flatpak (security-context) cannot see or steer others: no window list,
   clipboard history, screen lock or bars
+- **Screenshots and recordings** with grim, hyprshot, wf-recorder and the like (wlr-screencopy):
+  a monitor or a part of it; while the screen is locked, only the lock is seen
 - **Idle:** hypridle, swayidle and the like learn when nobody is there (ext-idle-notify), unless a
   video player in sight keeps the screen on (idle-inhibit). `desk.screens_off` switches the
   screens off until the next input:
@@ -446,6 +448,7 @@ from `desk.cursor` in the config, else from `XCURSOR_THEME` and `XCURSOR_SIZE`.
 | `src/canvas.rs`   | Canvas, viewport and zoom (pure logic, tested)                |
 | `src/cluster.rs`  | Cluster membership, docking and snapping (pure logic, tested) |
 | `src/resize.rs`   | Resizing inside a cluster (pure logic, tested)                |
+| `src/screencopy.rs` | Screenshots and recordings                                  |
 | `src/idle.rs`     | Idle programs, switching screens off                          |
 | `src/layout.rs`   | Layout templates and their menu (pure logic, tested)          |
 | `src/arrange.rs`  | Applying templates and fullscreen to windows                  |

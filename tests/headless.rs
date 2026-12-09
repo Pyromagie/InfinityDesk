@@ -59,6 +59,7 @@ use wayland_protocols_wlr::{
         zwlr_layer_shell_v1::{self, Layer},
         zwlr_layer_surface_v1::{self, KeyboardInteractivity},
     },
+    screencopy::v1::client::{zwlr_screencopy_frame_v1, zwlr_screencopy_manager_v1},
 };
 
 const BIN: &str = env!("CARGO_BIN_EXE_infinitydesk");
@@ -295,6 +296,10 @@ struct Windows {
     locked: bool,
     /// Like a dock: the windows it was told about.
     listed: Vec<Listed>,
+    screencopy: Option<zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1>,
+    /// Like grim: the buffer size asked for (width, height, stride), and whether it failed.
+    shot: Option<(u32, u32, u32)>,
+    shot_failed: bool,
     /// Like swayidle: nobody is there.
     idle: bool,
     /// Frames shown since `watch_frames`.
@@ -594,6 +599,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "ext_session_lock_manager_v1" => {
                     state.lock_manager = Some(registry.bind(name, 1, qh, ()));
                 }
+                "zwlr_screencopy_manager_v1" => {
+                    state.screencopy = Some(registry.bind(name, 3, qh, ()));
+                }
                 "zwlr_foreign_toplevel_manager_v1" => {
                     state.window_list = Some((registry.clone(), name));
                 }
@@ -655,6 +663,29 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Windows {
         match event {
             wl_pointer::Event::Enter { surface, .. } => state.pointer = Some(surface),
             wl_pointer::Event::Leave { .. } => state.pointer = None,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1,
+        event: zwlr_screencopy_frame_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use zwlr_screencopy_frame_v1::Event;
+        match event {
+            Event::Buffer {
+                width,
+                height,
+                stride,
+                ..
+            } => state.shot = Some((width, height, stride)),
+            Event::Failed => state.shot_failed = true,
             _ => {}
         }
     }
@@ -938,6 +969,7 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, usize> for 
 
 delegate_noop!(Windows: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(Windows: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
+delegate_noop!(Windows: ignore zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1);
 delegate_noop!(Windows: ignore wp_security_context_manager_v1::WpSecurityContextManagerV1);
 delegate_noop!(Windows: ignore wp_security_context_v1::WpSecurityContextV1);
 delegate_noop!(Windows: ignore ext_data_control_manager_v1::ExtDataControlManagerV1);
@@ -1870,10 +1902,61 @@ fn programs_in_a_sandbox_have_no_access_to_others() {
 
     let mut inside = Client::connect_to(&desk, &socket);
     let w = &inside.windows;
-    assert!(w.lock_manager.is_none() && w.window_list.is_none());
+    assert!(w.lock_manager.is_none() && w.window_list.is_none() && w.screencopy.is_none());
     assert!(w.data_control.is_none() && w.layer_shell.is_none() && w.security.is_none());
     // Everything else is there.
     assert!(w.primary.is_some() && w.idle_notifier.is_some());
     inside.open("one", "One");
     assert_eq!(desk.rect("one")[2..], [HALF.0, HALF.1]);
+}
+
+#[test]
+fn screenshot_programs_learn_the_size_of_a_monitor_or_a_part() {
+    let desk = Desk::start("desk.output { name = 'headless', scale = 2 }");
+    let mut grim = Client::connect(&desk);
+    let qh = grim.queue.handle();
+    let w = &grim.windows;
+    let (manager, output) = (w.screencopy.clone().unwrap(), w.outputs[0].clone());
+    let mut ask = |region: Option<(i32, i32, i32, i32)>| {
+        (grim.windows.shot, grim.windows.shot_failed) = (None, false);
+        let frame = match region {
+            None => manager.capture_output(0, &output, &qh, ()),
+            Some((x, y, w, h)) => manager.capture_output_region(0, &output, x, y, w, h, &qh, ()),
+        };
+        grim.sync();
+        (frame, grim.windows.shot, grim.windows.shot_failed)
+    };
+    // In the monitor's pixels: twice the logical size at a scale of 2.
+    assert_eq!(ask(None).1, Some((1920, 1080, 1920 * 4)));
+    assert_eq!(ask(Some((10, 20, 100, 50))).1, Some((200, 100, 800)));
+    // Cut at the monitor's edge; outside of it, nothing.
+    assert_eq!(ask(Some((900, 500, 200, 200))).1, Some((120, 80, 480)));
+    assert!(ask(Some((2000, 0, 10, 10))).2);
+    // Without a screen nothing is drawn, so the copy fails (and does not hang).
+    let (frame, _, _) = ask(Some((0, 0, 10, 10)));
+    let size = (20 * 20 * 4) as u64;
+    let file = tempfile(&desk.dir, size);
+    let pool = (grim.windows.shm.as_ref().unwrap()).create_pool(file.as_fd(), size as i32, &qh, ());
+    let buffer = pool.create_buffer(0, 20, 20, 80, wl_shm::Format::Xrgb8888, &qh, ());
+    frame.copy(&buffer);
+    grim.sync();
+    assert!(grim.windows.shot_failed);
+}
+
+/// Numbers the files of `tempfile`.
+static COUNTER: AtomicU32 = AtomicU32::new(0);
+
+/// An empty file of `size` bytes for shared memory.
+fn tempfile(dir: &Path, size: u64) -> File {
+    let path = dir.join(format!("tmp-{}", COUNTER.fetch_add(1, Ordering::Relaxed)));
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&path);
+    let file = file.unwrap();
+    file.set_len(size).unwrap();
+    let _ = std::fs::remove_file(&path);
+    file
 }

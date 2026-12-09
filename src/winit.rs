@@ -23,6 +23,7 @@ use smithay::{
 use crate::{
     InfinityDesk,
     render::{Scene, bar_elements, desk_elements, lock_elements},
+    screencopy::make_copies,
 };
 
 /// How long to wait before looking again when nothing changed: one frame at 60 Hz.
@@ -67,8 +68,9 @@ pub fn init_winit(
     let look_again_planned = Rc::new(Cell::new(false));
     let handle = event_loop.handle();
     let mut bar_buffers = Vec::new();
-    // The back buffer has no age before the first frame (asking EGL then logs an error).
-    let mut first_frame = true;
+    // The back buffer has no age before the first frame, or after drawing a screenshot (asking
+    // EGL then logs an error).
+    let mut age_unknown = true;
     // Pointer image currently shown by the host.
     let mut cursor = CursorIcon::Default;
 
@@ -91,11 +93,11 @@ pub fn init_winit(
             WinitEvent::Redraw => {
                 let mut backend = shared.borrow_mut();
                 // Only redraw what changed since this back buffer was last used.
-                let age = match first_frame {
+                let age = match age_unknown {
                     true => 0,
                     false => backend.buffer_age().unwrap_or(0),
                 };
-                first_frame = false;
+                age_unknown = false;
                 state.step_animations();
                 let bars = state.bars();
                 let outlines = state.outlines();
@@ -113,10 +115,10 @@ pub fn init_winit(
                     cursor = wanted;
                     backend.window().set_cursor(cursor.into());
                 }
+                let mut elements = Vec::new();
                 let damage = match backend.bind() {
                     Ok((renderer, mut framebuffer)) => {
                         let scale = output.current_scale().fractional_scale();
-                        let mut elements;
                         if state.lock.is_some() {
                             elements = lock_elements(renderer, &output, state.lock_surface());
                         } else {
@@ -166,6 +168,18 @@ pub fn init_winit(
                     // The next frame must not count as unchanged.
                     false => state.redraw_all = true,
                 }
+                // The host draws the pointer: screenshots are without it.
+                let background = state.background();
+                // After a copy the window's back buffer is no longer current: its age is unknown.
+                age_unknown = make_copies(
+                    &mut state.screencopies,
+                    backend.renderer(),
+                    &output,
+                    &elements,
+                    0,
+                    background,
+                    changed,
+                );
                 state.send_frames(&output);
                 if changed {
                     // Showing the frame waits for the host's next one, so this does not spin.

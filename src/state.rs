@@ -46,7 +46,10 @@ use smithay::{
             generic::Generic,
             timer::{TimeoutAction, Timer},
         },
-        wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1,
+        wayland_protocols_wlr::{
+            foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1,
+            screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1,
+        },
         wayland_server::{
             Client, Display, DisplayHandle, backend::ClientData, protocol::wl_surface::WlSurface,
         },
@@ -144,6 +147,8 @@ pub struct InfinityDesk {
     pub lock: Option<Lock>,
     /// The screens are switched off until the next input (see `idle.rs`).
     pub screens_off: bool,
+    /// Screenshots waiting for their monitor to be drawn.
+    pub screencopies: Vec<crate::screencopy::Copy>,
     /// What bars and docks know about the windows.
     pub window_list: WindowList,
     /// Surfaces that ask to stay awake while they can be seen.
@@ -201,6 +206,10 @@ impl InfinityDesk {
             WindowListData,
         );
         SecurityContextState::new::<Self, _>(&dh, trusted);
+        dh.create_global::<Self, ZwlrScreencopyManagerV1, _>(
+            crate::screencopy::VERSION,
+            crate::screencopy::ScreencopyData,
+        );
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
         IdleInhibitManagerState::new::<Self>(&dh);
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, trusted);
@@ -268,6 +277,7 @@ impl InfinityDesk {
             lock: None,
             screens_off: false,
             window_list: WindowList::default(),
+            screencopies: Vec::new(),
             idle_inhibitors: Vec::new(),
             gesture: None,
             resizing: HashMap::new(),

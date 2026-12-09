@@ -21,6 +21,7 @@ mod monitor;
 mod navigate;
 mod render;
 mod resize;
+mod screencopy;
 mod script;
 mod state;
 mod test_input;

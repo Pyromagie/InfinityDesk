@@ -43,6 +43,7 @@ use crate::{
     config::{Config, OutputMode, OutputSettings},
     cursor::Cursors,
     render::{Scene, bar_elements, desk_elements, lock_elements},
+    screencopy::make_copies,
 };
 
 /// With each frame, it keeps whether it was drawn while the screen is locked.
@@ -550,6 +551,7 @@ impl InfinityDesk {
             ),
             None => Vec::new(),
         };
+        let cursor = elements.len();
         let scale = output.current_scale().fractional_scale();
         if locked {
             elements.extend(lock_elements(&mut udev.renderer, output, lock_surface));
@@ -594,6 +596,16 @@ impl InfinityDesk {
                 false
             }
         };
+        let changed = screen.frame_pending;
+        let _ = make_copies(
+            &mut self.screencopies,
+            &mut udev.renderer,
+            output,
+            &elements,
+            cursor,
+            background,
+            changed,
+        );
         // It is not on the screen: the next one must not count as unchanged.
         if failed {
             screen.compositor.reset_buffers();
