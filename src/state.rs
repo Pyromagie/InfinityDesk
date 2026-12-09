@@ -60,7 +60,7 @@ use smithay::{
             Client, Display, DisplayHandle, backend::ClientData, protocol::wl_surface::WlSurface,
         },
     },
-    utils::{Logical, Point, Rectangle},
+    utils::{IsAlive, Logical, Point, Rectangle},
     wayland::{
         compositor::{CompositorClientState, CompositorState},
         cursor_shape::CursorShapeManagerState,
@@ -755,6 +755,10 @@ impl InfinityDesk {
     /// Puts a window somewhere by command: it glides there from where it is shown now, instead
     /// of jumping. Logic and input already use the new place.
     pub fn glide_window(&mut self, window: &Window, loc: Point<i32, Logical>) {
+        // Closed meanwhile (e.g. while dragged): it stays gone.
+        if !window.alive() {
+            return;
+        }
         if let Some(old) = self.space.element_location(window)
             && old != loc
             && !self.config.animation.is_zero()

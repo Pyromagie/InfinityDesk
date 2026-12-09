@@ -2686,3 +2686,24 @@ fn windows_out_of_sight_draw_rarely() {
     locker.sync();
     assert!(client.frames(0) > 5);
 }
+
+#[test]
+fn a_window_closing_while_dragged_is_gone() {
+    // Moving the cluster (grabbed at two), or resizing at the seam of one and two.
+    let drags = [
+        format!("key {MOD} down; move 100 0; button left down; move -100 -150"),
+        "move -6 0; button left down; move 100 0; move 600 0".to_string(),
+    ];
+    for drag in drags {
+        let desk = Desk::start("desk.animation { duration_ms = 0 }");
+        let mut client = Client::connect(&desk);
+        client.open("one", "One");
+        client.open("two", "Two");
+        desk.input(&drag);
+        // Two closes meanwhile.
+        client.close(1);
+        desk.input(&format!("move 100 -150; button left up; key {MOD} up"));
+        client.sync();
+        assert_eq!(desk.eval("return #desk.windows()"), ["1"], "{drag}");
+    }
+}

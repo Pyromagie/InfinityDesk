@@ -13,7 +13,7 @@ use smithay::{
     output::Output,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{Logical, Point, Rectangle, Size},
+    utils::{IsAlive, Logical, Point, Rectangle, Size},
     wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
 };
 
@@ -237,6 +237,10 @@ impl InfinityDesk {
     pub fn apply_toggle(&mut self, toggle: &Toggle, delta: Point<i32, Logical>) {
         let new = resize::apply(&toggle.rects, &toggle.follow, &toggle.min, delta);
         for ((window, f), rect) in toggle.windows.iter().zip(&toggle.follow).zip(new) {
+            // A window closed meanwhile stays gone.
+            if !window.alive() {
+                continue;
+            }
             if changes_size(f) {
                 let anchor_end = f.map(|f| f == Follow::Start);
                 self.resizing
@@ -496,7 +500,8 @@ impl PointerGrab<InfinityDesk> for DragGrab {
 
                 let snap = *speed < SNAP_MAX_SPEED;
                 let delta = cluster_delta(data, members, pointer_delta.to_i32_round(), snap);
-                for m in members.iter() {
+                // A window closed meanwhile stays gone.
+                for m in members.iter().filter(|m| m.window.alive()) {
                     // Changing its size meanwhile (another monitor), it stays at the pointer.
                     if let Some(r) = data.resizing.get_mut(&m.window) {
                         r.rect.loc = m.initial_loc + delta;
