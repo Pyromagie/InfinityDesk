@@ -228,7 +228,9 @@ impl XdgShellHandler for InfinityDesk {
         let Some(seat) = Seat::<Self>::from_resource(&seat) else {
             return;
         };
+        // Behind the lock nothing gets input: the menu closes, as when the grab is refused.
         if self.lock.is_some() {
+            surface.send_popup_done();
             return;
         }
         let kind = PopupKind::Xdg(surface);

@@ -388,6 +388,8 @@ struct Windows {
     ime_keymap: Option<(OwnedFd, u32)>,
     /// Where the last menu was put, relative to its parent.
     menu_at: Option<(i32, i32)>,
+    /// InfinityDesk closed the menu.
+    menu_done: bool,
     /// The surfaces on a monitor (once per monitor).
     shown: Vec<wl_surface::WlSurface>,
 }
@@ -1318,8 +1320,10 @@ impl Dispatch<xdg_popup::XdgPopup, ()> for Windows {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let xdg_popup::Event::Configure { x, y, .. } = event {
-            state.menu_at = Some((x, y));
+        match event {
+            xdg_popup::Event::Configure { x, y, .. } => state.menu_at = Some((x, y)),
+            xdg_popup::Event::PopupDone => state.menu_done = true,
+            _ => {}
         }
     }
 }
@@ -2276,6 +2280,30 @@ fn dragging_out_of_a_bar_keeps_screen_pixels() {
     desk.input("move 50 0; button left up");
     client.sync();
     assert_eq!(client.windows.pointer, None);
+}
+
+#[test]
+fn menus_wanting_input_while_locked_close() {
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    let mut locker = Client::connect(&desk);
+    let (lock, _) = locker.lock();
+    let qh = client.queue.handle();
+    let w = &client.windows;
+    let wm_base = w.wm_base.as_ref().unwrap();
+    let positioner = wm_base.create_positioner(&qh, ());
+    positioner.set_size(100, 100);
+    positioner.set_anchor_rect(0, 0, 10, 10);
+    let surface = w.compositor.as_ref().unwrap().create_surface(&qh, ());
+    let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
+    let menu = xdg.get_popup(Some(&w.list[0].xdg), &positioner, &qh, ());
+    menu.grab(w.seat.as_ref().unwrap(), 1);
+    surface.commit();
+    client.sync();
+    assert!(client.windows.menu_done);
+    lock.unlock_and_destroy();
+    locker.sync();
 }
 
 #[test]
