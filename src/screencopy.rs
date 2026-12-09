@@ -168,7 +168,7 @@ impl Dispatch2<Frame, InfinityDesk> for Option<FrameData> {
             return frame.post_error(E::InvalidBuffer, "the buffer does not fit");
         }
         // Nothing is drawn: without a screen, or switched off.
-        if state.headless || state.screens_off {
+        if state.headless || state.screens_off || state.powered_off.contains(&data.output) {
             return frame.failed();
         }
         state.screencopies.push(Copy {

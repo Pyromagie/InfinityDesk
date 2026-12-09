@@ -42,7 +42,10 @@ pub fn init_headless(
             state.step_animations();
             let outputs: Vec<Output> = match state.screens_off {
                 true => Vec::new(),
-                false => state.monitor.outputs().cloned().collect(),
+                false => (state.monitor.outputs())
+                    .filter(|o| !state.powered_off.contains(o))
+                    .cloned()
+                    .collect(),
             };
             for output in &outputs {
                 state.lock_shown(output);

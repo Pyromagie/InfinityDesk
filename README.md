@@ -163,6 +163,8 @@ cargo run --release -- -c firefox    # with a program inside
   the monitors and change resolution, scale, orientation and place, like one more `desk.output`
   until the config is loaded again (nested, only scale and place). Switching a monitor off this
   way is not supported yet
+- **Single monitors off and on** (wlr-output-power-management; standalone): wlopm, swayidle and
+  shells; off stays off until a program switches it on again, input does not wake it
 - **Idle:** hypridle, swayidle and the like learn when nobody is there (ext-idle-notify), unless a
   video player in sight keeps the screen on (idle-inhibit). `desk.screens_off` switches the
   screens off until the next input:

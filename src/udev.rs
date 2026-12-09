@@ -546,6 +546,17 @@ impl InfinityDesk {
         all
     }
 
+    /// Switches one screen off (standalone) until it is drawn again.
+    pub fn darken_screen(&mut self, output: &Output) {
+        let screens = self.udev.iter_mut().flat_map(|udev| &mut udev.screens);
+        if let Some(screen) = screens.into_iter().find(|s| &s.output == output) {
+            match screen.compositor.clear() {
+                Ok(()) => screen.frame_pending = false,
+                Err(err) => tracing::warn!("Switching a screen off failed: {err}"),
+            }
+        }
+    }
+
     /// Draws the next frame of a screen if something changed. Then it reports when the frame is
     /// shown (`frame_shown`); if nothing changed, it is looked at again after one frame.
     fn render_screen(&mut self, crtc: crtc::Handle) {
@@ -586,7 +597,8 @@ impl InfinityDesk {
         let Some(screen) = udev.screens.iter_mut().find(|s| s.crtc == crtc) else {
             return;
         };
-        if screen.frame_pending || !udev.session.is_active() || self.screens_off {
+        let off = self.screens_off || self.powered_off.contains(output);
+        if screen.frame_pending || !udev.session.is_active() || off {
             return;
         }
         let mut elements = match pointer {

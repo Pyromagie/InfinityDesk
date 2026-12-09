@@ -114,7 +114,8 @@ impl InfinityDesk {
         let Some(lock) = &mut self.lock else {
             return;
         };
-        if (self.screens_off || self.monitor.outputs().all(|o| lock.shown.contains(o)))
+        let shown = |o: &Output| lock.shown.contains(o) || self.powered_off.contains(o);
+        if (self.screens_off || self.monitor.outputs().all(shown))
             && let Some(confirmation) = lock.waiting.take()
         {
             confirmation.lock();

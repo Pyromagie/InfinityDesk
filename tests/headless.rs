@@ -78,6 +78,7 @@ use wayland_protocols_wlr::{
         zwlr_output_configuration_head_v1, zwlr_output_configuration_v1, zwlr_output_head_v1,
         zwlr_output_manager_v1, zwlr_output_mode_v1,
     },
+    output_power_management::v1::client::{zwlr_output_power_manager_v1, zwlr_output_power_v1},
     screencopy::v1::client::{zwlr_screencopy_frame_v1, zwlr_screencopy_manager_v1},
 };
 
@@ -324,6 +325,9 @@ struct Windows {
     /// configuration ended.
     monitor_settings: Option<zwlr_output_manager_v1::ZwlrOutputManagerV1>,
     heads: Vec<HeadInfo>,
+    power: Option<zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1>,
+    /// Like wlopm: whether the monitor asked about is on (`None`: failed).
+    powered: Option<Option<bool>>,
     heads_done: Option<u32>,
     configured: Option<&'static str>,
     /// The keys pressed and let go here.
@@ -644,6 +648,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "zwp_virtual_keyboard_manager_v1" => {
                     state.typing = Some(registry.bind(name, 1, qh, ()));
                 }
+                "zwlr_output_power_manager_v1" => {
+                    state.power = Some(registry.bind(name, 1, qh, ()));
+                }
                 "zwlr_output_manager_v1" => {
                     state.monitor_settings = Some(registry.bind(name, 3, qh, ()));
                 }
@@ -895,6 +902,23 @@ impl Dispatch<zwlr_output_configuration_v1::ZwlrOutputConfigurationV1, ()> for W
             Event::Cancelled => Some("cancelled"),
             _ => None,
         };
+    }
+}
+
+impl Dispatch<zwlr_output_power_v1::ZwlrOutputPowerV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &zwlr_output_power_v1::ZwlrOutputPowerV1,
+        event: zwlr_output_power_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use zwlr_output_power_v1::{Event, Mode};
+        state.powered = Some(match event {
+            Event::Mode { mode } => Some(mode == wayland_client::WEnum::Value(Mode::On)),
+            _ => None,
+        });
     }
 }
 
@@ -1178,6 +1202,7 @@ delegate_noop!(Windows: ignore zxdg_decoration_manager_v1::ZxdgDecorationManager
 delegate_noop!(Windows: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
 delegate_noop!(Windows: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(Windows: ignore ShortcutsManager);
+delegate_noop!(Windows: ignore zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1);
 delegate_noop!(Windows: ignore zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1);
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardV1);
@@ -2117,6 +2142,7 @@ fn programs_in_a_sandbox_have_no_access_to_others() {
     let w = &inside.windows;
     assert!(w.lock_manager.is_none() && w.window_list.is_none() && w.screencopy.is_none());
     assert!(w.gamma.is_none() && w.typing.is_none() && w.monitor_settings.is_none());
+    assert!(w.power.is_none());
     assert!(w.data_control.is_none() && w.layer_shell.is_none() && w.security.is_none());
     // Everything else is there.
     assert!(w.primary.is_some() && w.idle_notifier.is_some());
@@ -2422,4 +2448,29 @@ fn monitor_settings_programs_see_and_change_the_monitors() {
         };
     assert_eq!(randr.configure(None, turned), "failed");
     assert_eq!(desk.eval(place), ["0", "1080", "2"]);
+}
+
+#[test]
+fn a_program_can_switch_one_monitor_off_and_on() {
+    let desk = Desk::start_with(2, TWO);
+    let mut wlopm = Client::connect(&desk);
+    let w = &wlopm.windows;
+    let qh = wlopm.queue.handle();
+    let power = w
+        .power
+        .as_ref()
+        .unwrap()
+        .get_output_power(&w.outputs[1], &qh, ());
+    wlopm.sync();
+    assert_eq!(wlopm.windows.powered, Some(Some(true)));
+    power.set_mode(zwlr_output_power_v1::Mode::Off);
+    wlopm.sync();
+    assert_eq!(wlopm.windows.powered, Some(Some(false)));
+    // The screen lock does not wait for a monitor that is off.
+    let mut locker = Client::connect(&desk);
+    locker.lock();
+    assert!(locker.windows.locked);
+    power.set_mode(zwlr_output_power_v1::Mode::On);
+    wlopm.sync();
+    assert_eq!(wlopm.windows.powered, Some(Some(true)));
 }

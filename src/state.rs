@@ -22,7 +22,7 @@ use crate::{
     config::Config,
     grabs::ResizeGlide,
     handlers::{
-        Gamma, GammaData, Lock, OutputManagement, OutputManagementData,
+        Gamma, GammaData, Lock, OutputManagement, OutputManagementData, OutputPowerData,
         window_list::{self, WindowList, WindowListData},
     },
     monitor::Monitors,
@@ -50,6 +50,10 @@ use smithay::{
             foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1,
             gamma_control::v1::server::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1,
             output_management::v1::server::zwlr_output_manager_v1::ZwlrOutputManagerV1,
+            output_power_management::v1::server::{
+                zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1,
+                zwlr_output_power_v1::ZwlrOutputPowerV1,
+            },
             screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1,
         },
         wayland_server::{
@@ -153,6 +157,9 @@ pub struct InfinityDesk {
     pub lock: Option<Lock>,
     /// The screens are switched off until the next input (see `idle.rs`).
     pub screens_off: bool,
+    /// Monitors switched off by a program (`output_power`), and the programs switching them.
+    pub powered_off: Vec<Output>,
+    pub output_powers: Vec<(ZwlrOutputPowerV1, Output)>,
     /// Programs that see and change the monitor settings.
     pub output_management: OutputManagement,
     /// Night lights setting the color curve of a monitor.
@@ -229,6 +236,7 @@ impl InfinityDesk {
             crate::screencopy::ScreencopyData,
         );
         dh.create_global::<Self, ZwlrGammaControlManagerV1, _>(1, GammaData);
+        dh.create_global::<Self, ZwlrOutputPowerManagerV1, _>(1, OutputPowerData);
         dh.create_global::<Self, ZwlrOutputManagerV1, _>(
             crate::handlers::OUTPUT_MANAGEMENT_VERSION,
             OutputManagementData,
@@ -308,6 +316,8 @@ impl InfinityDesk {
             screencopies: Vec::new(),
             gamma: Vec::new(),
             output_management: OutputManagement::default(),
+            powered_off: Vec::new(),
+            output_powers: Vec::new(),
             idle_inhibitors: Vec::new(),
             gesture: None,
             resizing: HashMap::new(),
