@@ -413,10 +413,10 @@ impl InfinityDesk {
 
         handle
             .insert_source(listening_socket, |client_stream, _, state| {
-                state
-                    .display_handle
-                    .insert_client(client_stream, Arc::new(ClientState::default()))
-                    .unwrap();
+                let client = Arc::new(ClientState::default());
+                if let Err(err) = state.display_handle.insert_client(client_stream, client) {
+                    tracing::warn!("A program could not connect: {err}");
+                }
             })
             .expect("failed to register the Wayland socket");
 

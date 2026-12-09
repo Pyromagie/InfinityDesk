@@ -101,12 +101,17 @@ impl Dispatch2<Manager, InfinityDesk> for ScreencopyData {
                 y,
                 width,
                 height,
-            } => (
+            } if width > 0 && height > 0 => (
                 frame,
                 overlay_cursor,
                 output,
                 Some(Rectangle::new((x, y).into(), (width, height).into())),
             ),
+            // An empty or negative area (smithay's Size does not allow negative ones).
+            Request::CaptureOutputRegion { frame, .. } => {
+                data_init.init(frame, None).failed();
+                return;
+            }
             _ => return,
         };
         let output = Output::from_resource(&output).filter(|o| state.monitor.position(o).is_some());

@@ -303,7 +303,9 @@ impl InfinityDesk {
     /// The settings for `output` with what a program wants; `None` if it cannot have them.
     fn settings_for(&self, output: &Output, wanted: WantedSettings) -> Option<OutputSettings> {
         let current = output.current_mode()?;
-        let (w, h, refresh) = wanted.mode.unwrap_or((current.size.w, current.size.h, 0));
+        // Without a wanted mode the current one stays (not another refresh rate at its size).
+        let (w, h, refresh) =
+            (wanted.mode).unwrap_or((current.size.w, current.size.h, current.refresh));
         let fits = |m: &Mode| (m.size.w, m.size.h) == (w, h);
         let fits_refresh = |m: &Mode| refresh == 0 || (m.refresh - refresh).abs() < 1000;
         let mode = output

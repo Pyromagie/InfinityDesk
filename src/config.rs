@@ -1265,8 +1265,11 @@ fn parse_mode(text: &str) -> Option<OutputMode> {
         None => (text, None),
     };
     let (w, h) = size.split_once('x')?;
-    let (width, height) = (w.trim().parse().ok()?, h.trim().parse().ok()?);
-    (width > 0 && height > 0).then_some(OutputMode {
+    let (width, height): (i32, i32) = (w.trim().parse().ok()?, h.trim().parse().ok()?);
+    // Monitors count pixels in 16 bits.
+    let fits = |n: i32| (1..=u16::MAX as i32).contains(&n);
+    let refresh_ok = refresh.is_none_or(|hz: f64| hz.is_finite() && hz > 0.0);
+    (fits(width) && fits(height) && refresh_ok).then_some(OutputMode {
         width,
         height,
         refresh,
@@ -1590,6 +1593,9 @@ mod tests {
                 r#"mode = "1920x1080@fast""#,
                 r#"output.mode: expected e.g."#,
             ),
+            (r#"mode = "66560x1080""#, r#"output.mode: expected e.g."#),
+            (r#"mode = "1920x1080@NaN""#, r#"output.mode: expected e.g."#),
+            (r#"mode = "1920x1080@-60""#, r#"output.mode: expected e.g."#),
             ("scale = 5", "output.scale: must be between 0.5 and 4"),
             ("position = { x = 5 }", "output.position.y: is missing"),
             (

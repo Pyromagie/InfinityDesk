@@ -297,14 +297,14 @@ impl Canvas {
     }
 }
 
-/// The view at `t` (0 to 1) on the way from `from` to `to`. The shown area grows or shrinks
-/// evenly, so a zoom does not swing sideways.
 /// How far a glide is after the share `t` of its time (0 to 1, clamped): fast at first, slowing
 /// down to the end (cubic ease-out).
 pub fn ease_out(t: f64) -> f64 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
 
+/// The view at `t` (0 to 1) on the way from `from` to `to`. The shown area grows or shrinks
+/// evenly, so a zoom does not swing sideways.
 fn between(from: View, to: View, t: f64) -> View {
     let lerp = |a: f64, b: f64| a + (b - a) * t;
     let loc = (lerp(from.0.x, to.0.x), lerp(from.0.y, to.0.y));
