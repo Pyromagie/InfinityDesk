@@ -68,6 +68,7 @@ use smithay::{
         fractional_scale::FractionalScaleManagerState,
         idle_inhibit::IdleInhibitManagerState,
         idle_notify::IdleNotifierState,
+        input_method::InputMethodManagerState,
         keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
         output::OutputManagerState,
         pointer_constraints::PointerConstraintsState,
@@ -84,6 +85,7 @@ use smithay::{
         },
         shm::ShmState,
         socket::ListeningSocketSource,
+        text_input::TextInputManagerState,
         viewporter::ViewporterState,
         virtual_keyboard::VirtualKeyboardManagerState,
         xdg_activation::XdgActivationState,
@@ -256,6 +258,10 @@ impl InfinityDesk {
         RelativePointerManagerState::new::<Self>(&dh);
         PointerConstraintsState::new::<Self>(&dh);
         VirtualKeyboardManagerState::new::<Self, _>(&dh, trusted);
+        // Input methods (fcitx5, ibus) for the text fields of programs; an input method gets all
+        // keys, so not from a sandbox.
+        TextInputManagerState::new::<Self>(&dh);
+        InputMethodManagerState::new::<Self, _>(&dh, trusted);
         // Programs pick the pointer image by name, e.g. the hand over a link.
         CursorShapeManagerState::new::<Self>(&dh);
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());

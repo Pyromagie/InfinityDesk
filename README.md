@@ -165,6 +165,9 @@ cargo run --release -- -c firefox    # with a program inside
   (programs in a sandbox only get them this way)
 - **Typing programs** (virtual-keyboard): on-screen keyboards, wtype, a clipboard history that
   pastes with Ctrl+V; their keys count like real ones (shortcuts too) and use their own layout
+- **Input methods** (text-input, input-method) like fcitx5 and ibus, e.g. for Japanese or Chinese:
+  they get the keys while a text field is active and show their choices under the text cursor
+  (above it if there is no room below); shortcuts still work. Not for programs in a sandbox
 - **Monitor settings programs** (wlr-output-management): wlr-randr, wdisplays, kanshi and shells see
   the monitors and change resolution, scale, orientation and place, like one more `desk.output`
   until the config is loaded again (nested, only scale and place). Switching a monitor off this

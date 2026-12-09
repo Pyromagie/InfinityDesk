@@ -2,6 +2,7 @@
 
 mod compositor;
 mod gamma;
+mod input_method;
 mod layer_shell;
 mod output_management;
 mod output_power;
@@ -22,7 +23,7 @@ use std::{sync::Arc, time::Duration};
 use smithay::{
     backend::{
         allocator::dmabuf::Dmabuf,
-        input::{Event, InputEvent},
+        input::{Event, InputEvent, KeyboardKeyEvent},
         renderer::ImportDma,
     },
     input::{
@@ -40,11 +41,12 @@ use smithay::{
             protocol::{wl_output::WlOutput, wl_surface::WlSurface},
         },
     },
-    utils::{Logical, Point, Serial},
+    utils::{Logical, Point, SERIAL_COUNTER, Serial},
     wayland::dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
     wayland::{
         compositor::{RegionAttributes, get_parent, with_states},
         fractional_scale::{FractionalScaleHandler, with_fractional_scale},
+        input_method::InputMethodSeat,
         keyboard_shortcuts_inhibit::{
             KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState,
             KeyboardShortcutsInhibitor, KeyboardShortcutsInhibitorSeat,
@@ -69,7 +71,8 @@ use smithay::{
         },
         shell::xdg::{ToplevelSurface, decoration::XdgDecorationHandler},
         virtual_keyboard::{
-            VirtualKeyboardBackend, VirtualKeyboardHandler, VirtualKeyboardSpecialEvent,
+            VirtualKeyboardBackend, VirtualKeyboardDevice, VirtualKeyboardHandler,
+            VirtualKeyboardSpecialEvent,
         },
         xdg_activation::{
             XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
@@ -156,6 +159,15 @@ impl VirtualKeyboardHandler for InfinityDesk {
                     xkb.set_modifier_mask(mods_depressed, mods_latched, mods_locked, group)
                 });
             }
+            // Keys the input method does not use come back through its own virtual keyboard.
+            // They go straight to the program (shortcuts were checked when they were pressed);
+            // through the input method again, they would go round forever.
+            InputEvent::Keyboard { event } if self.is_input_method(&device) => {
+                let keyboard = self.seat.get_keyboard().unwrap();
+                let serial = SERIAL_COUNTER.next_serial();
+                let (key, state, time) = (event.key_code(), event.state(), event.time());
+                keyboard.input_forward_bypassing_grab(self, key, state, serial, time, true);
+            }
             event => {
                 // Held keys of the real keyboard and of this one are counted apart.
                 self.key_source = device.source();
@@ -167,6 +179,12 @@ impl VirtualKeyboardHandler for InfinityDesk {
 }
 
 impl InfinityDesk {
+    /// Whether a virtual keyboard belongs to the input method that has the keys.
+    fn is_input_method(&self, device: &VirtualKeyboardDevice) -> bool {
+        let client = self.seat.input_method().keyboard_grab_client();
+        client.is_some() && client == device.client()
+    }
+
     /// Reads keys with the layout of a program that types (`Some`), or with the one from the
     /// config. Changing it tells all programs, so only when it differs.
     pub fn use_keymap(&mut self, keymap: Option<KeymapFile>) {
@@ -175,6 +193,12 @@ impl InfinityDesk {
             return;
         }
         let keyboard = self.seat.get_keyboard().unwrap();
+        // The same layout as the config's (an input method hands back keys with the layout it
+        // got from us): nothing to change. Switching would build the layout anew twice for every
+        // key typed with an input method.
+        if self.typing_keymap.is_none() && id == Some(keyboard.keymap_file().id()) {
+            return;
+        }
         let result = match keymap {
             Some(keymap) => keyboard.set_keymap_from_keymap_file(self, keymap),
             None => {

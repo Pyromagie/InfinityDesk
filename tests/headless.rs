@@ -35,6 +35,10 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
         self, ZwpKeyboardShortcutsInhibitorV1 as ShortcutsInhibitor,
     },
 };
+use wayland_protocols::wp::text_input::zv3::client::{
+    zwp_text_input_manager_v3::ZwpTextInputManagerV3,
+    zwp_text_input_v3::{self, ZwpTextInputV3},
+};
 use wayland_protocols::wp::{
     pointer_constraints::zv1::client::{
         zwp_confined_pointer_v1::ZwpConfinedPointerV1,
@@ -70,6 +74,11 @@ use wayland_protocols::{
         decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1},
         shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
     },
+};
+use wayland_protocols_misc::zwp_input_method_v2::client::{
+    zwp_input_method_keyboard_grab_v2::{self, ZwpInputMethodKeyboardGrabV2},
+    zwp_input_method_manager_v2::ZwpInputMethodManagerV2,
+    zwp_input_method_v2::{self, ZwpInputMethodV2},
 };
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,
@@ -367,6 +376,16 @@ struct Windows {
     /// Frames shown since `watch_frames`.
     frames: u32,
     lock_refused: bool,
+    text_inputs: Option<ZwpTextInputManagerV3>,
+    /// Like an editor: the text that came from the input method.
+    typed: Vec<String>,
+    input_methods: Option<ZwpInputMethodManagerV2>,
+    /// Like fcitx5: whether a text field is active, how many `done` it got, the keys it got
+    /// through its grab and the layout it got with them.
+    ime_active: bool,
+    ime_done: u32,
+    ime_keys: Vec<u32>,
+    ime_keymap: Option<(OwnedFd, u32)>,
 }
 
 /// A window in the list of a dock.
@@ -663,6 +682,12 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 }
                 "zwp_keyboard_shortcuts_inhibit_manager_v1" => {
                     state.shortcuts = Some(registry.bind(name, 1, qh, ()));
+                }
+                "zwp_text_input_manager_v3" => {
+                    state.text_inputs = Some(registry.bind(name, 1, qh, ()));
+                }
+                "zwp_input_method_manager_v2" => {
+                    state.input_methods = Some(registry.bind(name, 1, qh, ()));
                 }
                 "zwp_virtual_keyboard_manager_v1" => {
                     state.typing = Some(registry.bind(name, 1, qh, ()));
@@ -1274,6 +1299,67 @@ delegate_noop!(Windows: ignore ZwpRelativePointerManagerV1);
 delegate_noop!(Windows: ignore zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1);
 delegate_noop!(Windows: ignore zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1);
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardManagerV1);
+delegate_noop!(Windows: ignore ZwpTextInputManagerV3);
+delegate_noop!(Windows: ignore ZwpInputMethodManagerV2);
+
+/// Like an editor with a text field: it wants text when it gets the keyboard.
+impl Dispatch<ZwpTextInputV3, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        text: &ZwpTextInputV3,
+        event: zwp_text_input_v3::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_text_input_v3::Event::Enter { .. } => {
+                text.enable();
+                text.set_cursor_rectangle(10, 10, 2, 20);
+                text.commit();
+            }
+            zwp_text_input_v3::Event::CommitString { text: Some(t) } => state.typed.push(t),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZwpInputMethodV2, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &ZwpInputMethodV2,
+        event: zwp_input_method_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_input_method_v2::Event::Activate => state.ime_active = true,
+            zwp_input_method_v2::Event::Deactivate => state.ime_active = false,
+            zwp_input_method_v2::Event::Done => state.ime_done += 1,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &ZwpInputMethodKeyboardGrabV2,
+        event: zwp_input_method_keyboard_grab_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_input_method_keyboard_grab_v2::Event::Key { key, .. } => state.ime_keys.push(key),
+            zwp_input_method_keyboard_grab_v2::Event::Keymap { fd, size, .. } => {
+                state.ime_keymap = Some((fd, size));
+            }
+            _ => {}
+        }
+    }
+}
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardV1);
 delegate_noop!(Windows: ignore zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1);
 delegate_noop!(Windows: ignore zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1);
@@ -2239,7 +2325,7 @@ fn programs_in_a_sandbox_have_no_access_to_others() {
     let w = &inside.windows;
     assert!(w.lock_manager.is_none() && w.window_list.is_none() && w.screencopy.is_none());
     assert!(w.gamma.is_none() && w.typing.is_none() && w.monitor_settings.is_none());
-    assert!(w.power.is_none());
+    assert!(w.power.is_none() && w.input_methods.is_none());
     assert!(w.data_control.is_none() && w.layer_shell.is_none() && w.security.is_none());
     // Everything else is there.
     assert!(w.primary.is_some() && w.idle_notifier.is_some());
@@ -2411,6 +2497,64 @@ fn a_program_can_have_all_keys_until_mod_escape() {
     assert!(!vm.windows.all_keys);
     mod_q(&mut vm);
     assert_eq!(windows(), ["0"]);
+}
+
+#[test]
+fn input_methods_type_into_text_fields() {
+    let desk = Desk::start("");
+    let mut ime = Client::connect(&desk);
+    let qh = ime.queue.handle();
+    let w = &ime.windows;
+    let method =
+        (w.input_methods.as_ref().unwrap()).get_input_method(w.seat.as_ref().unwrap(), &qh, ());
+    ime.sync();
+    let mut app = Client::connect(&desk);
+    let w = &app.windows;
+    (w.text_inputs.as_ref().unwrap()).get_text_input(
+        w.seat.as_ref().unwrap(),
+        &app.queue.handle(),
+        (),
+    );
+    app.open("editor", "Editor");
+    app.sync();
+    ime.sync();
+    assert!(ime.windows.ime_active);
+    // Text from the input method lands in the text field.
+    method.commit_string("日本".into());
+    method.commit(ime.windows.ime_done);
+    ime.sync();
+    app.sync();
+    assert_eq!(app.windows.typed, ["日本"]);
+
+    // With the keys grabbed, the input method gets them instead of the editor...
+    let grab = method.grab_keyboard(&qh, ());
+    ime.sync();
+    app.keys();
+    press(&desk, 30);
+    ime.sync();
+    assert_eq!(ime.windows.ime_keys, [30, 30]);
+    assert_eq!(app.keys(), []);
+    // ...and hands back what it does not use, through its own virtual keyboard with the layout
+    // it got. That goes to the editor once, not back to the input method, and the editor is not
+    // told a new layout.
+    let w = &ime.windows;
+    let keyboard =
+        (w.typing.as_ref().unwrap()).create_virtual_keyboard(w.seat.as_ref().unwrap(), &qh, ());
+    let (fd, size) = w.ime_keymap.as_ref().unwrap();
+    keyboard.keymap(wl_keyboard::KeymapFormat::XkbV1 as u32, fd.as_fd(), *size);
+    let told = app.windows.keymaps.len();
+    keyboard.key(0, 30, 1);
+    keyboard.key(0, 30, 0);
+    ime.sync();
+    app.sync();
+    assert_eq!(app.keys(), [30, 30]);
+    assert_eq!(ime.windows.ime_keys, [30, 30]);
+    assert_eq!(app.windows.keymaps.len(), told);
+    // Shortcuts still work.
+    desk.input("key 125 down; key 16 down; key 16 up; key 125 up");
+    app.sync();
+    assert_eq!(desk.numbers("return #desk.windows()"), [0]);
+    grab.release();
 }
 
 #[test]

@@ -324,6 +324,10 @@ impl InfinityDesk {
         }
 
         self.popups.commit(surface);
+        // An input method popup may have a new size.
+        if let Some(PopupKind::InputMethod(ref popup)) = self.popups.find_popup(surface) {
+            self.place_ime_popup(popup);
+        }
         if let Some(PopupKind::Xdg(ref xdg)) = self.popups.find_popup(surface)
             && !xdg.is_initial_configure_sent()
         {
