@@ -51,6 +51,9 @@ enum KeyAction {
     Nothing,
     /// Ctrl+Alt+F1..F12: switch to another console (standalone).
     SwitchVt(i32),
+    /// While the screen is locked: the key goes to the lock, past any grab (an input method
+    /// that grabbed the keys must not read the password).
+    ToLock,
 }
 
 impl InfinityDesk {
@@ -97,13 +100,15 @@ impl InfinityDesk {
                 }
                 let keyboard = self.seat.get_keyboard().unwrap();
                 let inhibited = self.shortcuts_inhibitor().is_some_and(|i| i.is_active());
+                let serial = SERIAL_COUNTER.next_serial();
+                let (key, key_state, time) = (event.key_code(), event.state(), event.time());
                 let action = keyboard.input_from_source(
                     source,
                     self,
-                    event.key_code(),
-                    event.state(),
-                    SERIAL_COUNTER.next_serial(),
-                    event.time(),
+                    key,
+                    key_state,
+                    serial,
+                    time,
                     // Shortcuts from the config (see `config::Bind`), matched by the key without
                     // Shift, so "Mod+Shift+Q" is the Q key.
                     |state, mods, keysym| {
@@ -111,8 +116,12 @@ impl InfinityDesk {
                         if state.switching.is_some() && !(mods.alt || mods.ctrl || mods.logo) {
                             state.end_switching();
                         }
+                        let locked = state.lock.is_some();
                         if !pressed {
-                            return FilterResult::Forward;
+                            return match locked {
+                                true => FilterResult::Intercept(KeyAction::ToLock),
+                                false => FilterResult::Forward,
+                            };
                         }
                         let sym = keysym.modified_sym();
                         let raw = keysym.raw_syms().first().copied();
@@ -124,8 +133,8 @@ impl InfinityDesk {
                             return FilterResult::Intercept(KeyAction::SwitchVt(vt as i32 + 1));
                         }
                         // No other shortcuts while the screen is locked.
-                        if state.lock.is_some() {
-                            return FilterResult::Forward;
+                        if locked {
+                            return FilterResult::Intercept(KeyAction::ToLock);
                         }
                         match (state.monitor.layout_menu.is_some(), bound) {
                             // The template menu takes all keys while it is open; its own shortcut
@@ -159,6 +168,12 @@ impl InfinityDesk {
                         if let Some(udev) = &mut self.udev {
                             udev.switch_vt(vt);
                         }
+                        return;
+                    }
+                    Some(KeyAction::ToLock) => {
+                        keyboard
+                            .input_forward_bypassing_grab(self, key, key_state, serial, time, true);
+                        self.check_keyboard_layout();
                         return;
                     }
                     Some(KeyAction::Nothing) | None => {

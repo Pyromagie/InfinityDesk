@@ -2558,6 +2558,28 @@ fn input_methods_type_into_text_fields() {
 }
 
 #[test]
+fn an_input_method_cannot_read_the_password_of_the_lock() {
+    let desk = Desk::start("");
+    let mut ime = Client::connect(&desk);
+    let qh = ime.queue.handle();
+    let w = &ime.windows;
+    let method =
+        (w.input_methods.as_ref().unwrap()).get_input_method(w.seat.as_ref().unwrap(), &qh, ());
+    ime.sync();
+    let mut locker = Client::connect(&desk);
+    let (_lock, surfaces) = locker.lock();
+    // It grabs the keys only now, while the screen is locked.
+    let _grab = method.grab_keyboard(&qh, ());
+    ime.sync();
+    locker.keys();
+    press(&desk, 30);
+    ime.sync();
+    assert_eq!(locker.windows.focus.as_ref(), Some(&surfaces[0]));
+    assert_eq!(locker.keys(), [30, 30]);
+    assert_eq!(ime.windows.ime_keys, [0; 0]);
+}
+
+#[test]
 fn programs_can_type_with_their_own_layout() {
     let desk = Desk::start("");
     let mut app = Client::connect(&desk);
