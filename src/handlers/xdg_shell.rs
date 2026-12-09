@@ -1,7 +1,8 @@
 use smithay::{
     desktop::{
         PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Window,
-        find_popup_root_surface, get_popup_toplevel_coords,
+        WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords,
+        layer_map_for_output,
     },
     input::{
         Seat,
@@ -14,7 +15,7 @@ use smithay::{
             protocol::{wl_output::WlOutput, wl_seat, wl_surface::WlSurface},
         },
     },
-    utils::{Logical, Serial, Size},
+    utils::{Logical, Point, Rectangle, Serial, Size},
     wayland::{
         compositor::with_states,
         shell::xdg::{
@@ -24,7 +25,10 @@ use smithay::{
     },
 };
 
-use crate::{InfinityDesk, config::Rules, grabs::DragGrab, resize::Edge, state::Resizing};
+use crate::{
+    InfinityDesk, config::Rules, grabs::DragGrab, monitor::screen_size, resize::Edge,
+    state::Resizing,
+};
 
 const TILED: [xdg_toplevel::State; 4] = [
     xdg_toplevel::State::TiledLeft,
@@ -336,22 +340,32 @@ impl InfinityDesk {
         }
     }
 
-    /// Keeps popups (menus) from extending beyond the screen.
-    fn unconstrain_popup(&self, popup: &PopupSurface) {
+    /// Keeps popups (menus) of windows and bars from extending beyond the screen.
+    pub fn unconstrain_popup(&self, popup: &PopupSurface) {
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else {
             return;
         };
-        let Some(window) = self.window_for_surface(&root) else {
-            return;
+        // What can be seen, relative to the window (canvas pixels) or bar (screen pixels).
+        let mut target = if let Some(window) = self.window_for_surface(&root) {
+            let Some(window_geo) = self.space.element_geometry(&window) else {
+                return;
+            };
+            let monitor = &self.monitor.list[self.monitor_of(&window)];
+            let mut viewport = monitor.canvas.viewport().to_i32_round();
+            viewport.loc -= window_geo.loc;
+            viewport
+        } else {
+            let Some(output) = self.layer_output(&root) else {
+                return;
+            };
+            let map = layer_map_for_output(&output);
+            let layer = map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL);
+            let Some(loc) = layer.and_then(|l| map.layer_geometry(l)).map(|g| g.loc) else {
+                return;
+            };
+            Rectangle::new(Point::default() - loc, screen_size(&output))
         };
-        let Some(window_geo) = self.space.element_geometry(&window) else {
-            return;
-        };
-
-        let monitor = &self.monitor.list[self.monitor_of(&window)];
-        let mut target = monitor.canvas.viewport().to_i32_round();
         target.loc -= get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()));
-        target.loc -= window_geo.loc;
 
         popup.with_pending_state(|state| {
             state.geometry = state.positioner.get_unconstrained_geometry(target);

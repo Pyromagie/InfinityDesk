@@ -72,7 +72,7 @@ use wayland_protocols::{
     xdg::{
         activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1},
         decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1},
-        shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
+        shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base},
     },
 };
 use wayland_protocols_misc::zwp_input_method_v2::client::{
@@ -386,6 +386,8 @@ struct Windows {
     ime_done: u32,
     ime_keys: Vec<u32>,
     ime_keymap: Option<(OwnedFd, u32)>,
+    /// Where the last menu was put, relative to its parent.
+    menu_at: Option<(i32, i32)>,
 }
 
 /// A window in the list of a dock.
@@ -1300,6 +1302,38 @@ delegate_noop!(Windows: ignore zwlr_output_power_manager_v1::ZwlrOutputPowerMana
 delegate_noop!(Windows: ignore zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1);
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Windows: ignore ZwpTextInputManagerV3);
+delegate_noop!(Windows: ignore xdg_positioner::XdgPositioner);
+
+/// A menu.
+impl Dispatch<xdg_popup::XdgPopup, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &xdg_popup::XdgPopup,
+        event: xdg_popup::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_popup::Event::Configure { x, y, .. } = event {
+            state.menu_at = Some((x, y));
+        }
+    }
+}
+
+impl Dispatch<xdg_surface::XdgSurface, ()> for Windows {
+    fn event(
+        _: &mut Self,
+        xdg: &xdg_surface::XdgSurface,
+        event: xdg_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_surface::Event::Configure { serial } = event {
+            xdg.ack_configure(serial);
+        }
+    }
+}
 delegate_noop!(Windows: ignore ZwpInputMethodManagerV2);
 
 /// Like an editor with a text field: it wants text when it gets the keyboard.
@@ -2154,6 +2188,30 @@ fn bars_and_launchers_get_the_keyboard_as_they_ask() {
     launcher.destroy();
     other.sync();
     assert!(client.has_keyboard(0));
+}
+
+#[test]
+fn menus_of_bars_stay_on_the_screen() {
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    let (_, bar) = client.open_bar(KeyboardInteractivity::None);
+    let qh = client.queue.handle();
+    let w = &client.windows;
+    let wm_base = w.wm_base.as_ref().unwrap();
+    // 300 wide, at the right end of the bar, opening to the right: past the screen edge (1920).
+    let positioner = wm_base.create_positioner(&qh, ());
+    positioner.set_size(300, 200);
+    positioner.set_anchor_rect(1900, 0, 20, 40);
+    positioner.set_anchor(xdg_positioner::Anchor::BottomLeft);
+    positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
+    positioner.set_constraint_adjustment(xdg_positioner::ConstraintAdjustment::SlideX);
+    let surface = w.compositor.as_ref().unwrap().create_surface(&qh, ());
+    let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
+    let menu = xdg.get_popup(None, &positioner, &qh, ());
+    bar.get_popup(&menu);
+    surface.commit();
+    client.sync();
+    assert_eq!(client.windows.menu_at, Some((1620, 40)));
 }
 
 #[test]

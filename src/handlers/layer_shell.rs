@@ -13,6 +13,7 @@ use smithay::{
             KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData,
             WlrLayerShellHandler, WlrLayerShellState,
         },
+        shell::xdg::PopupSurface,
     },
 };
 
@@ -42,6 +43,11 @@ impl WlrLayerShellHandler for InfinityDesk {
                 .unwrap(),
             None => surface.send_close(),
         }
+    }
+
+    /// A menu of a bar: it is attached to the bar only now.
+    fn new_popup(&mut self, _parent: WlrLayerSurface, popup: PopupSurface) {
+        self.unconstrain_popup(&popup);
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
