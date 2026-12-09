@@ -68,6 +68,7 @@ fn parse(text: &str) -> Option<InputEvent<TestInput>> {
                 code: match button {
                     "left" => 0x110,
                     "right" => 0x111,
+                    "middle" => 0x112,
                     _ => return None,
                 },
                 down: down(state)?,

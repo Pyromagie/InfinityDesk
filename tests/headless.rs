@@ -1998,6 +1998,24 @@ end
 "#;
 
 #[test]
+fn mod_middle_drag_pans_also_over_a_window() {
+    // Without snapping the view in after the drag, to see the exact way.
+    let desk = Desk::start("desk.animation { duration_ms = 0 } desk.snapping { view = false }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    let one = desk.rect("one");
+    let view = "local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y)";
+    let before = desk.numbers(view);
+    // From the middle of the screen onto the window (its left half), then drag.
+    desk.input(&format!(
+        "move -400 0; key {MOD} down; button middle down; move 100 50; move 100 50; \
+         button middle up; key {MOD} up"
+    ));
+    assert_eq!(desk.rect("one"), one, "the window stays on the canvas");
+    assert_eq!(desk.numbers(view), [before[0] - 200, before[1] - 100]);
+}
+
+#[test]
 fn mod_a_puts_the_cluster_a_gap_from_the_top_left_corner() {
     let desk = Desk::start("desk.animation { duration_ms = 0 }");
     let mut client = Client::connect(&desk);

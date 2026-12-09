@@ -414,6 +414,7 @@ impl Default for Config {
                 ("Mod+MouseRight".to_string(), Action::DragResize),
                 ("Mod+Shift+MouseRight".to_string(), Action::DragResize),
                 ("Mod+Shift+MouseLeft".to_string(), Action::DragSelect),
+                ("Mod+MouseMiddle".to_string(), Action::DragPan),
                 ("Mod+Scroll".to_string(), Action::ScrollZoom),
             ]
             .into_iter()
@@ -546,6 +547,8 @@ pub enum Action {
     DragResize,
     /// Mouse button: marks the window under the pointer, or draws a selection box on empty canvas.
     DragSelect,
+    /// Mouse button: drags the view, also over windows (when no empty canvas can be seen).
+    DragPan,
     /// Scrolling: zooms around the pointer.
     ScrollZoom,
     /// A Lua function from the config (keys only).
@@ -557,7 +560,7 @@ impl Action {
     fn fits(&self, key: Key) -> bool {
         let drag = matches!(
             self,
-            Action::DragMove | Action::DragResize | Action::DragSelect
+            Action::DragMove | Action::DragResize | Action::DragSelect | Action::DragPan
         );
         match key {
             Key::Sym(_) => !drag && *self != Action::ScrollZoom,
@@ -571,7 +574,7 @@ impl Action {
 impl UserData for Action {}
 
 /// The actions that need no argument, by their Lua name.
-const SIMPLE_ACTIONS: [(&str, Action); 16] = [
+const SIMPLE_ACTIONS: [(&str, Action); 17] = [
     ("close_window", Action::CloseWindow),
     ("fullscreen", Action::Fullscreen),
     ("layout_menu", Action::LayoutMenu),
@@ -587,6 +590,7 @@ const SIMPLE_ACTIONS: [(&str, Action); 16] = [
     ("drag_move", Action::DragMove),
     ("drag_resize", Action::DragResize),
     ("drag_select", Action::DragSelect),
+    ("drag_pan", Action::DragPan),
     ("scroll_zoom", Action::ScrollZoom),
 ];
 /// The actions that take a direction ("left", "right", "up", "down").

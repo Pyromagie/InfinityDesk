@@ -243,6 +243,7 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 | Action                          | Input                                              |
 |---------------------------------|----------------------------------------------------|
 | Pan the canvas                  | Left-drag* or scroll on empty space                |
+| Pan the canvas over windows     | Mod + middle-drag* (press the wheel)               |
 | Zoom around the pointer         | Mod + scroll*                                      |
 | Touchpad: zoom                  | Pinch (anywhere)                                   |
 | Touchpad: pan the canvas        | Three-finger swipe (anywhere)                      |
@@ -371,11 +372,13 @@ desk.unbind("Mod+Tab")
 
 -- Mouse buttons (MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward) take
 -- desk.drag_move (a cluster; on empty space the view), desk.drag_resize (Shift held: the rest
--- of the cluster moves along) or desk.drag_select (mark a window; on empty space a box).
+-- of the cluster moves along), desk.drag_select (mark a window; on empty space a box) or
+-- desk.drag_pan (the view, also over windows).
 -- Scroll (wheel or two fingers) takes desk.scroll_zoom. Without a modifier, they only act on
 -- empty space. Built in: MouseLeft and Mod+MouseLeft drag_move, Mod+MouseRight and
--- Mod+Shift+MouseRight drag_resize, Mod+Shift+MouseLeft drag_select, Mod+Scroll scroll_zoom.
-desk.bind("Mod+MouseMiddle", desk.drag_resize)
+-- Mod+Shift+MouseRight drag_resize, Mod+Shift+MouseLeft drag_select, Mod+MouseMiddle drag_pan,
+-- Mod+Scroll scroll_zoom.
+desk.bind("Mod+MouseBack", desk.drag_resize)
 desk.unbind("Mod+MouseRight")
 
 -- Programs started once with InfinityDesk (after the one given with -c)

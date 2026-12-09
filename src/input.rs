@@ -411,11 +411,14 @@ impl InfinityDesk {
             };
 
             // A window border (also a bit outside the window) is grabbed to resize it.
-            let borders = match !alt && button == BTN_LEFT {
+            let borders = match !alt && button == BTN_LEFT && bound != Some(Action::DragPan) {
                 true => self.borders_under(location),
                 false => Vec::new(),
             };
-            if let Some((window, _)) = borders.first() {
+            if bound == Some(Action::DragPan) {
+                let grab = DragGrab::pan(self, start_data);
+                pointer.set_grab(self, grab, serial, Focus::Clear);
+            } else if let Some((window, _)) = borders.first() {
                 self.focus_window(&window.clone());
                 let grab = DragGrab::resize(self, start_data, borders, mods.shift);
                 pointer.set_grab(self, grab, serial, Focus::Clear);
