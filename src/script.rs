@@ -52,8 +52,8 @@ const MAX_ROUNDS: usize = 32;
 /// (in functions given to `desk.on` and `desk.bind`):
 /// - `run(action)`: carries out an action right away
 /// - `windows()`: all windows, `focused()`: the active one (or nothing)
-/// - `focus_window(id)`, `close(id)`: true if the window is there
-/// - `move(id, x, y)`: moves the window's cluster so that the window's top-left corner is at x, y
+/// - `window_focus(id)`, `window_close(id)`: true if the window is there
+/// - `window_move(id, x, y)`: moves the window's cluster so that the window's top-left corner is at x, y
 /// - `outputs()`: all monitors, `focus_output(name)`: makes that one the current one (true if it
 ///   is there)
 /// - `keyboard_layouts()`: `{ names = {...}, current = n }`, `set_keyboard_layout(n)`: makes
@@ -62,9 +62,9 @@ pub const REACHING: [&str; 10] = [
     "run",
     "windows",
     "focused",
-    "focus_window",
-    "close",
-    "move",
+    "window_focus",
+    "window_close",
+    "window_move",
     "outputs",
     "focus_output",
     "keyboard_layouts",
@@ -373,7 +373,7 @@ impl InfinityDesk {
                     .map(|w| s.window_info(w).table(lua))
                     .transpose()
             })?;
-            let focus_window = scope.create_function(|_, id: u64| {
+            let window_focus = scope.create_function(|_, id: u64| {
                 let mut s = state.borrow_mut();
                 let window = s.window_by_id(id);
                 if let Some(window) = &window {
@@ -381,14 +381,14 @@ impl InfinityDesk {
                 }
                 Ok(window.is_some())
             })?;
-            let close = scope.create_function(|_, id: u64| {
+            let window_close = scope.create_function(|_, id: u64| {
                 let window = state.borrow().window_by_id(id);
                 if let Some(window) = &window {
                     window.toplevel().unwrap().send_close();
                 }
                 Ok(window.is_some())
             })?;
-            let move_ = scope.create_function(|_, (id, x, y): (u64, i32, i32)| {
+            let window_move = scope.create_function(|_, (id, x, y): (u64, i32, i32)| {
                 let mut s = state.borrow_mut();
                 let window = s.window_by_id(id);
                 if let Some(window) = &window {
@@ -431,9 +431,9 @@ impl InfinityDesk {
                 run,
                 windows,
                 focused,
-                focus_window,
-                close,
-                move_,
+                window_focus,
+                window_close,
+                window_move,
                 outputs,
                 focus_output,
                 keyboard_layouts,

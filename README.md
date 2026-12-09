@@ -419,9 +419,9 @@ desk.off(id) -- stops listening again
 desk.bind("Mod+B", function()
   for _, w in ipairs(desk.windows()) do print(w.id, w.app_id, w.x, w.y) end
   local f = desk.focused() -- nothing when no window is active
-  if f then desk.move(f.id, f.x + 500, f.y) end -- moves its whole cluster, gliding
+  if f then desk.window_move(f.id, f.x + 500, f.y) end -- moves its whole cluster, gliding
 end)
--- desk.focus_window(id) focuses a window and brings it into view, desk.close(id) closes it.
+-- desk.window_focus(id) focuses a window and brings it into view, desk.window_close(id) closes it.
 -- Monitors are tables { name, x, y, width, height, scale, focused, view = { x, y, zoom } }
 -- (x, y: where they stand; focused: the one the pointer is on; view: what it shows of the
 -- canvas). Keys act on that one; desk.focus_output makes another one the current one.

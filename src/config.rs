@@ -1640,8 +1640,8 @@ mod tests {
             ),
             ("desk.run(desk.drag_move)", "run: expected an action"),
             (
-                "desk.move(1, 0, 0)",
-                "move works inside functions given to desk.on",
+                "desk.window_move(1, 0, 0)",
+                "window_move works inside functions given to desk.on",
             ),
             (
                 r#"desk.bind("MouseLeft", print)"#,

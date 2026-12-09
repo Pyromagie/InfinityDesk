@@ -1683,16 +1683,17 @@ fn moving_a_window_takes_its_cluster_along_and_stays_in_the_canvas() {
     client.open("one", "One");
     client.open("two", "Two");
     let (one, two) = (desk.rect("one"), desk.rect("two"));
-    let moved = desk.eval("local w = find('one') return desk.move(w.id, w.x + 300, w.y + 200)");
+    let moved =
+        desk.eval("local w = find('one') return desk.window_move(w.id, w.x + 300, w.y + 200)");
     assert_eq!(moved, ["true"]);
     assert_eq!(desk.rect("one")[..2], [one[0] + 300, one[1] + 200]);
     assert_eq!(desk.rect("two")[..2], [two[0] + 300, two[1] + 200]);
     // Far away: the cluster stops at the canvas' corner (60000 × 36000).
-    desk.eval("desk.move(find('one').id, 200000, 200000)");
+    desk.eval("desk.window_move(find('one').id, 200000, 200000)");
     let two = desk.rect("two");
     assert_eq!((two[0] + two[2], two[1] + two[3]), (60000, 36000));
     // A window that is not there.
-    assert_eq!(desk.eval("return desk.move(999, 0, 0)"), ["false"]);
+    assert_eq!(desk.eval("return desk.window_move(999, 0, 0)"), ["false"]);
 }
 
 #[test]
@@ -1700,7 +1701,7 @@ fn closing_by_number_asks_the_program() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);
     client.open("one", "One");
-    let closed = desk.eval("return desk.close(find('one').id)");
+    let closed = desk.eval("return desk.window_close(find('one').id)");
     assert_eq!(closed, ["true"]);
     client.sync();
     assert!(!client.is_open(0));
@@ -1819,7 +1820,7 @@ fn dialogs_open_in_the_middle_and_do_not_dock() {
     let (main, dialog) = (desk.rect("main"), desk.rect("dialog"));
     assert_eq!(dialog, [main[0] - 16 + 640, main[1] - 16 + 300, 640, 480]);
     // Not part of the main window's cluster: it stays when that moves.
-    desk.eval("local w = find('main') desk.move(w.id, w.x + 500, w.y)");
+    desk.eval("local w = find('main') desk.window_move(w.id, w.x + 500, w.y)");
     assert_eq!(desk.rect("dialog"), dialog);
 }
 
@@ -1920,7 +1921,7 @@ fn a_size_change_glides_instead_of_jumping() {
     // Moving it while it glides back: the glide ends at once, the move stays.
     let x = desk.rect("one")[0];
     desk.eval(
-        "desk.run(desk.resize('down')) local w = find('one') desk.move(w.id, w.x + 300, w.y)",
+        "desk.run(desk.resize('down')) local w = find('one') desk.window_move(w.id, w.x + 300, w.y)",
     );
     std::thread::sleep(Duration::from_millis(600));
     client.sync();
@@ -1949,7 +1950,7 @@ fn a_window_shrinks_at_its_other_edge_to_keep_the_cluster_together() {
     assert_eq!((low[1], low[3]), (one[1] + half + 16, half));
     // Mod+Shift+Up on one: its bottom edge going up would leave low at a corner, so its top
     // edge comes down, and one ends up next to low.
-    desk.eval("desk.focus_window(find('one').id) desk.run(desk.resize('up'))");
+    desk.eval("desk.window_focus(find('one').id) desk.run(desk.resize('up'))");
     settle(&mut client);
     assert_eq!(desk.rect("one"), [one[0], low[1], one[2], half]);
     assert_eq!(desk.rect("low"), low);
@@ -2014,7 +2015,7 @@ fn new_windows_open_on_the_current_monitor_in_its_sizes() {
     let right = left + half.0 + 16;
     assert_eq!(desk.rect("three"), [right, y + 16, half.0, half.1]);
     // Focusing a window on the other monitor goes there instead of moving the view.
-    desk.eval("desk.focus_window(find('one').id)");
+    desk.eval("desk.window_focus(find('one').id)");
     assert_eq!(desk.eval("return view(1)")[3], "true");
     assert_eq!(desk.numbers("return (view(1))"), [x]);
     assert_eq!(desk.numbers("return (view(2))"), [x + 1920]);
@@ -2265,7 +2266,7 @@ fn monitors_come_and_go_while_running() {
     desk.eval("desk.run(desk.zoom_out) desk.run(desk.overview) desk.run(desk.overview)");
     desk.input("plug headless-2");
     assert_eq!(current(&desk), "headless-2");
-    desk.eval("desk.focus_window(find('one').id)");
+    desk.eval("desk.window_focus(find('one').id)");
 }
 
 /// Presses and lets go a key (its code as in linux/input-event-codes.h).
@@ -2313,7 +2314,7 @@ fn a_locked_screen_gives_input_only_to_the_lock() {
     assert_eq!(desk.rect("one"), rect);
     // Neither new windows nor scripts nor launchers get the keyboard.
     client.open("two", "Two");
-    desk.eval("desk.focus_window(find('one').id)");
+    desk.eval("desk.window_focus(find('one').id)");
     client.open_bar(KeyboardInteractivity::Exclusive);
     assert!(client.windows.focus.is_none());
     // The lock on the other monitor.
@@ -2429,7 +2430,9 @@ fn zoomed_out_windows_know_they_are_seen() {
     // one 3200 right of it is not.
     desk.eval("desk.run(desk.zoom_out); desk.run(desk.zoom_out)");
     let to = |x| {
-        format!("local v = desk.outputs()[1].view; desk.move(find('one').id, v.x + {x}, v.y + 100)")
+        format!(
+            "local v = desk.outputs()[1].view; desk.window_move(find('one').id, v.x + {x}, v.y + 100)"
+        )
     };
     desk.eval(&to(2100));
     assert!(shown(&mut client));
@@ -2620,7 +2623,9 @@ fn programs_hear_when_their_frame_was_shown() {
     };
     assert_eq!(frame(&mut client), [true]);
     // Out of sight it is not shown; the next frame replaces it.
-    desk.eval("local v = desk.outputs()[1].view; desk.move(find('one').id, v.x + 5000, v.y)");
+    desk.eval(
+        "local v = desk.outputs()[1].view; desk.window_move(find('one').id, v.x + 5000, v.y)",
+    );
     assert_eq!(frame(&mut client), []);
     assert_eq!(frame(&mut client), [false]);
 }
@@ -3000,11 +3005,11 @@ fn a_program_can_have_all_keys_until_mod_escape() {
     assert_eq!(vm.keys(), [125, 16, 16, 125]);
     assert_eq!(windows(), ["2"]);
     // Only while it has the keyboard.
-    desk.eval("desk.focus_window(find('other').id)");
+    desk.eval("desk.window_focus(find('other').id)");
     mod_q(&mut vm);
     assert_eq!(windows(), ["1"]);
     // Mod+Escape takes the shortcuts back.
-    desk.eval("desk.focus_window(find('vm').id)");
+    desk.eval("desk.window_focus(find('vm').id)");
     desk.input("key 125 down; key 1 down; key 1 up; key 125 up");
     vm.sync();
     assert!(!vm.windows.all_keys);
@@ -3313,7 +3318,7 @@ fn a_game_can_hold_the_pointer_while_it_has_the_keyboard() {
     assert_eq!(game.windows.pointer_at, at);
     assert_eq!(game.windows.relative.last(), Some(&(50.0, -20.0)));
     // Without the keyboard, it lets go.
-    desk.eval("desk.focus_window(find('other').id)");
+    desk.eval("desk.window_focus(find('other').id)");
     desk.input("move 50 0");
     game.sync();
     assert!(!game.windows.holding);
@@ -3351,7 +3356,7 @@ fn closing_the_active_window_gives_the_keyboard_to_a_neighbor() {
     let desk = Desk::start("desk.window_rule { match = { app_id = '^free$' }, dock = false }");
     let mut app = Client::connect(&desk);
     let focused = || desk.eval("local f = desk.focused(); return f and f.app_id");
-    let focus = |name: &str| desk.eval(&format!("desk.focus_window(find('{name}').id)"));
+    let focus = |name: &str| desk.eval(&format!("desk.window_focus(find('{name}').id)"));
     app.open("left", "Left");
     app.open("right", "Right");
     app.open("free", "Free");
@@ -3376,10 +3381,10 @@ fn of_two_neighbors_the_nearer_one_gets_the_keyboard() {
     let mut app = Client::connect(&desk);
     app.open("a", "A");
     app.open("right", "Right");
-    desk.eval("desk.focus_window(find('a').id)");
+    desk.eval("desk.window_focus(find('a').id)");
     // Right of "a" is taken: below it.
     app.open("below", "Below");
-    desk.eval("desk.focus_window(find('a').id)");
+    desk.eval("desk.window_focus(find('a').id)");
     // Half as wide as the screen and as high: the middle of the one to the right is nearer.
     app.close(0);
     assert_eq!(desk.eval("return desk.focused().app_id"), [r#""right""#]);
@@ -3392,11 +3397,11 @@ fn windows_out_of_sight_draw_rarely() {
     client.open("video", "Video");
     // A second window keeps the screen drawing.
     client.open("seen", "Seen");
-    let away = "local w = find('video') return desk.move(w.id, w.x + 5000, w.y)";
+    let away = "local w = find('video') return desk.window_move(w.id, w.x + 5000, w.y)";
     assert_eq!(desk.eval(away), ["true"]);
     client.frames(1);
     assert!(client.frames(0) < 2);
-    desk.eval("local w = find('video') desk.move(w.id, w.x - 5000, w.y)");
+    desk.eval("local w = find('video') desk.window_move(w.id, w.x - 5000, w.y)");
     assert!(client.frames(0) > 5);
     // Behind the screen lock too.
     let mut locker = Client::connect(&desk);
@@ -3434,7 +3439,7 @@ fn a_window_closed_while_its_cluster_is_dragged_does_not_hold_it_back() {
     client.open("one", "One");
     client.open("two", "Two");
     // At the left edge of the canvas, one left of two.
-    desk.eval("local o = find('one'); desk.move(o.id, 0, 600); desk.focus_window(o.id)");
+    desk.eval("local o = find('one'); desk.window_move(o.id, 0, 600); desk.window_focus(o.id)");
     let view = desk.numbers("local v = desk.outputs()[1].view; return v.x, v.y");
     let two = desk.rect("two");
     let (x, y) = (two[0] - view[0] + 50, two[1] - view[1] + 50);
