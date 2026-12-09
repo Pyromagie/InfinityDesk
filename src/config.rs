@@ -112,6 +112,8 @@ pub struct Config {
     pub cursor_size: Option<u32>,
     pub window_rules: Vec<WindowRule>,
     pub outputs: Vec<OutputConfig>,
+    /// Settings from monitor settings programs, by monitor name; they win over `outputs`.
+    pub tool_outputs: Vec<(String, OutputSettings)>,
     /// The config's Lua state, kept for its functions (`desk.on`, functions on keys).
     pub lua: Option<Lua>,
 }
@@ -171,6 +173,9 @@ impl Config {
     /// The settings for the monitor `name` (e.g. "DP-2"): every matching `desk.output` counts,
     /// later ones win.
     pub fn output(&self, name: &str) -> OutputSettings {
+        if let Some((_, settings)) = self.tool_outputs.iter().find(|(n, _)| n == name) {
+            return *settings;
+        }
         let mut settings = OutputSettings {
             mode: None,
             scale: 1.0,
@@ -187,15 +192,10 @@ impl Config {
     }
 
     /// Settings for a monitor from elsewhere (a monitor settings program), until the config is
-    /// loaded again.
+    /// loaded again. They are complete, so they replace the ones from before.
     pub fn set_output(&mut self, name: &str, settings: OutputSettings) {
-        self.outputs.push(OutputConfig {
-            name: Some(name.to_string()),
-            mode: settings.mode,
-            scale: Some(settings.scale),
-            transform: Some(settings.transform),
-            position: settings.position,
-        });
+        self.tool_outputs.retain(|(n, _)| n != name);
+        self.tool_outputs.push((name.to_string(), settings));
     }
 
     /// The rules for a window: every matching window rule counts, later ones win.
@@ -382,6 +382,7 @@ impl Default for Config {
             cursor_size: None,
             window_rules: Vec::new(),
             outputs: Vec::new(),
+            tool_outputs: Vec::new(),
             lua: None,
             binds: [
                 ("Mod+T".to_string(), Action::Spawn("kitty".into())),
@@ -1263,6 +1264,23 @@ mod tests {
 
     fn error(source: &str) -> String {
         load(source).err().expect("expected an error").to_string()
+    }
+
+    #[test]
+    fn monitor_tools_replace_their_own_settings() {
+        let mut config = load(r#"require("infinitydesk").output { scale = 2 }"#).unwrap();
+        let scaled = |scale| OutputSettings {
+            mode: None,
+            scale,
+            transform: Transform::Normal,
+            position: None,
+        };
+        for scale in [1.0, 1.5, 3.0] {
+            config.set_output("DP-2", scaled(scale));
+        }
+        assert_eq!(config.output("DP-2").scale, 3.0);
+        assert_eq!(config.output("HDMI-A-1").scale, 2.0);
+        assert_eq!(config.tool_outputs.len(), 1);
     }
 
     #[test]
