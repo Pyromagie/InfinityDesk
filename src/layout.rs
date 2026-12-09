@@ -111,7 +111,7 @@ pub fn assign(
     slot_of
 }
 
-/// Size of a template picture in the menu (its height follows the screen's shape).
+/// Width of a template picture in the menu (its height follows the screen's shape).
 const THUMB_WIDTH: i32 = 240;
 /// Space between the pictures and around them.
 const MENU_GAP: i32 = 24;
@@ -119,11 +119,18 @@ const MENU_COLUMNS: i32 = 5;
 /// Gap between the slots within a picture.
 const SLOT_GAP: i32 = 4;
 
+/// The size of a template picture: narrower on a narrow screen, so the menu fits.
+fn thumb_size(screen: Size<i32, Logical>) -> (i32, i32) {
+    let fitting = (screen.w - (MENU_COLUMNS + 1) * MENU_GAP) / MENU_COLUMNS;
+    let w = THUMB_WIDTH.min(fitting).max(1);
+    (w, w * screen.h / screen.w.max(1))
+}
+
 /// The menu panel on the screen, centered.
 pub fn menu_panel(screen: Size<i32, Logical>) -> Rect {
-    let thumb_h = THUMB_WIDTH * screen.h / screen.w.max(1);
+    let (thumb_w, thumb_h) = thumb_size(screen);
     let rows = (TEMPLATES.len() as i32 + MENU_COLUMNS - 1) / MENU_COLUMNS;
-    let w = MENU_COLUMNS * (THUMB_WIDTH + MENU_GAP) + MENU_GAP;
+    let w = MENU_COLUMNS * (thumb_w + MENU_GAP) + MENU_GAP;
     let h = rows * (thumb_h + MENU_GAP) + MENU_GAP;
     Rect::new(
         ((screen.w - w) / 2, (screen.h - h) / 2).into(),
@@ -134,17 +141,17 @@ pub fn menu_panel(screen: Size<i32, Logical>) -> Rect {
 /// Where each slot of each template is drawn in the menu (screen coordinates).
 pub fn menu_slots(screen: Size<i32, Logical>) -> Vec<Vec<Rect>> {
     let panel = menu_panel(screen);
-    let thumb_h = THUMB_WIDTH * screen.h / screen.w.max(1);
+    let (thumb_w, thumb_h) = thumb_size(screen);
     (0..TEMPLATES.len())
         .map(|i| {
             let (col, row) = (i as i32 % MENU_COLUMNS, i as i32 / MENU_COLUMNS);
             let thumb = Rect::new(
                 (
-                    panel.loc.x + MENU_GAP + col * (THUMB_WIDTH + MENU_GAP),
+                    panel.loc.x + MENU_GAP + col * (thumb_w + MENU_GAP),
                     panel.loc.y + MENU_GAP + row * (thumb_h + MENU_GAP),
                 )
                     .into(),
-                (THUMB_WIDTH, thumb_h).into(),
+                (thumb_w, thumb_h).into(),
             );
             slots(i, thumb, SLOT_GAP)
         })
@@ -239,6 +246,16 @@ mod tests {
             ),
             vec![2]
         );
+    }
+
+    #[test]
+    fn the_menu_fits_on_narrow_screens() {
+        assert_eq!(menu_panel((3440, 1440).into()).size.w, 1344);
+        for (w, h) in [(1280, 800), (960, 540)] {
+            let screen = Rect::from_size((w, h).into());
+            let menu = menu_slots(screen.size).concat();
+            assert!(menu.iter().all(|s| screen.contains_rect(*s)), "{w}x{h}");
+        }
     }
 
     #[test]
