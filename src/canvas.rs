@@ -297,8 +297,6 @@ impl Canvas {
     }
 }
 
-/// Keeps an object of length `len` at position `pos` within `0..max`.
-/// If the object is larger than the area, it is centered on it.
 /// The view at `t` (0 to 1) on the way from `from` to `to`. The shown area grows or shrinks
 /// evenly, so a zoom does not swing sideways.
 fn between(from: View, to: View, t: f64) -> View {
@@ -307,6 +305,8 @@ fn between(from: View, to: View, t: f64) -> View {
     (loc.into(), 1.0 / lerp(1.0 / from.1, 1.0 / to.1))
 }
 
+/// Keeps an object of length `len` at position `pos` within `0..max`.
+/// If the object is larger than the area, it is centered on it.
 fn clamp_axis(pos: f64, len: f64, max: f64) -> f64 {
     if len >= max {
         (max - len) / 2.0

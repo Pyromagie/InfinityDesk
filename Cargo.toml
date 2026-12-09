@@ -2,6 +2,8 @@
 name = "infinitydesk"
 version = "0.1.0"
 edition = "2024"
+# The oldest Rust that builds it (smol_str, from smithay, needs 1.89; clippy checks ours).
+rust-version = "1.89"
 
 [dependencies]
 mlua = { version = "0.12", features = ["lua54", "vendored"] }

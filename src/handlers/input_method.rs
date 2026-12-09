@@ -34,7 +34,9 @@ impl InputMethodHandler for InfinityDesk {
 
     /// Popups are drawn relative to the window geometry (see `render.rs`), layer surfaces have none.
     fn parent_geometry(&self, parent: &WlSurface) -> Rect {
-        (self.window_for_surface(parent)).map_or_default(|w| w.geometry())
+        (self.window_for_surface(parent))
+            .map(|w| w.geometry())
+            .unwrap_or_default()
     }
 }
 

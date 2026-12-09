@@ -39,6 +39,14 @@ pub enum Follow {
 /// How each window of a cluster follows a resize, per axis.
 pub type Plan = Vec<[Follow; 2]>;
 
+/// A window's length along a screen of length `screen`: half or `full`, with gaps around it.
+pub fn window_len(screen: i32, gap: i32, full: bool) -> i32 {
+    match full {
+        true => screen - 2 * gap,
+        false => (screen - gap) / 2 - gap,
+    }
+}
+
 /// Toggling the size of `rects[dragged]` at `edges`: on each dragged axis, a window closer to
 /// half the `screen` (with gaps) becomes full, else half. Returns how the windows follow (see
 /// `plan`), the movement of the edges that toggles them, and per axis whether the edges move
@@ -56,8 +64,8 @@ pub fn toggle(
 ) -> Option<(Plan, Point<i32, Logical>, [i32; 2])> {
     let d = rects.get(dragged)?;
     let screen = [screen.w, screen.h];
-    let half = [0, 1].map(|axis| (screen[axis] - gap) / 2 - gap);
-    let full = [0, 1].map(|axis| screen[axis] - 2 * gap);
+    let half = [0, 1].map(|axis| window_len(screen[axis], gap, false));
+    let full = [0, 1].map(|axis| window_len(screen[axis], gap, true));
     let len = |r: &Rect, axis: usize| [r.size.w, r.size.h][axis];
     let target = [0, 1].map(|axis| match 2 * len(d, axis) < half[axis] + full[axis] {
         true => full[axis],

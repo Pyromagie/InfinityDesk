@@ -26,7 +26,11 @@ use smithay::{
 };
 
 use crate::{
-    InfinityDesk, config::Rules, grabs::DragGrab, monitor::screen_size, resize::Edge,
+    InfinityDesk,
+    config::Rules,
+    grabs::DragGrab,
+    monitor::screen_size,
+    resize::{self, Edge},
     state::Resizing,
 };
 
@@ -271,20 +275,8 @@ impl InfinityDesk {
             (None, None) if !rules.dock => None,
             (None, None) => Some(self.free_slot().size),
             (w, h) => {
-                let len = |s: i32, full| {
-                    if full {
-                        s - 2 * gap
-                    } else {
-                        (s - gap) / 2 - gap
-                    }
-                };
-                Some(
-                    (
-                        len(screen.w, w.unwrap_or(false)),
-                        len(screen.h, h.unwrap_or(true)),
-                    )
-                        .into(),
-                )
+                let w = resize::window_len(screen.w, gap, w.unwrap_or(false));
+                Some((w, resize::window_len(screen.h, gap, h.unwrap_or(true))).into())
             }
         }
     }

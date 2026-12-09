@@ -268,10 +268,10 @@ pub struct Xkb {
     pub options: Option<String>,
 }
 
-/// Where systemd-localed keeps the system keyboard layout (`localectl set-x11-keymap`).
 /// The most memory the config and its scripts may use together.
 const LUA_MEMORY: usize = 256 << 20;
 
+/// Where systemd-localed keeps the system keyboard layout (`localectl set-x11-keymap`).
 const SYSTEM_KEYBOARD: &str = "/etc/X11/xorg.conf.d/00-keyboard.conf";
 
 impl Xkb {

@@ -304,8 +304,9 @@ impl InfinityDesk {
                     continue;
                 };
                 let handlers = lua.app_data_ref::<Handlers>();
-                let functions: Vec<Function> =
-                    handlers.map_or_default(|h| h.listening(event.name).cloned().collect());
+                let functions: Vec<Function> = handlers
+                    .map(|h| h.listening(event.name).cloned().collect())
+                    .unwrap_or_default();
                 for f in functions {
                     match event.args(&lua) {
                         Ok(args) => self.call_lua(&f, args, event.name),

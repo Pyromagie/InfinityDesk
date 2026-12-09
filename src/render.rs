@@ -503,7 +503,9 @@ pub fn desk_elements(
     let scale = output.current_scale().fractional_scale();
     let zoom = canvas.zoom();
     let windows = (space.elements().rev()).filter_map(|w| {
-        let offset = (offsets.iter().find(|(o, _)| o == w)).map_or_default(|(_, p)| *p);
+        let offset = (offsets.iter().find(|(o, _)| o == w))
+            .map(|(_, p)| *p)
+            .unwrap_or_default();
         let bbox = space.element_bbox(w)?;
         let loc = space.element_location(w)? - w.geometry().loc + offset - viewport.loc;
         (viewport.overlaps(Rectangle::new(bbox.loc + offset, bbox.size))).then_some((w, loc))
