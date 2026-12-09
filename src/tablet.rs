@@ -141,15 +141,13 @@ impl InfinityDesk {
         tool.frame(self, time);
     }
 
-    /// A button on the pen.
+    /// A button on the pen: it goes where the pen is now (the same place the check is made).
     pub fn pen_button<I: InputBackend>(&mut self, event: I::TabletToolButtonEvent) {
-        let Some(tool) = self.seat.tablet_seat().get_tool(&event.tool()) else {
+        let time = event.time();
+        let Some((tool, focus)) = self.pen_moved(&event, time) else {
             return;
         };
-        let time = event.time();
-        let pointer = self.seat.get_pointer().unwrap();
-        let on_program = (pointer.current_focus()).is_some_and(|s| takes_pens(&tool, &s));
-        if self.pen_held.is_some() || (on_program && !pointer.is_grabbed()) {
+        if focus.is_some() {
             let serial = SERIAL_COUNTER.next_serial();
             let (button, state) = (event.button(), event.button_state());
             tool.button(

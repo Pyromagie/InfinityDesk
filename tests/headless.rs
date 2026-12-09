@@ -2490,6 +2490,30 @@ fn a_pen_held_when_the_lock_comes_leaves_the_program() {
 }
 
 #[test]
+fn pen_buttons_behind_the_lock_go_to_the_lock() {
+    let desk = Desk::start("");
+    let mut paint = Client::connect(&desk);
+    paint.use_pen();
+    paint.open("paint", "Paint");
+    paint.sync();
+    let (x, y) = on_screen(&desk, "paint", 100, 50);
+    desk.input(&format!("pen in {x} {y}"));
+    let mut locker = Client::connect(&desk);
+    locker.use_pen();
+    locker.lock();
+    desk.input(&format!("pen button-down {x} {y}; pen button-up {x} {y}"));
+    paint.sync();
+    let pen = &paint.windows.pen;
+    assert!(!pen.iter().any(|e| e.starts_with("button")), "{pen:?}");
+    locker.sync();
+    assert!(
+        locker.windows.pen.contains(&"button 0x14b".into()),
+        "{:?}",
+        locker.windows.pen
+    );
+}
+
+#[test]
 fn started_programs_leave_no_waiting_threads() {
     let desk = Desk::start("");
     let threads = || {
