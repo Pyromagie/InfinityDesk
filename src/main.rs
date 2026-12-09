@@ -67,6 +67,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !headless {
         state.xdisplay = xwayland::XDisplay::start(&state.socket_name);
     }
+    if !headless && !nested {
+        import_environment(&state);
+    }
     let ipc_socket = ipc::socket_path(&state.socket_name);
     match &ipc_socket {
         Some(path) => {
@@ -107,6 +110,29 @@ fn init_logging() {
     (tracing_subscriber::fmt().with_env_filter(filter))
         .with_writer(std::io::stderr)
         .init();
+}
+
+/// Services started by D-Bus or systemd (portals for screen sharing and file dialogs) learn
+/// where the programs are. Only standalone: nested, they belong to the host's session.
+fn import_environment(state: &InfinityDesk) {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or("InfinityDesk".into());
+    let mut cmd = std::process::Command::new("dbus-update-activation-environment");
+    cmd.args([
+        "--systemd",
+        "WAYLAND_DISPLAY",
+        "XDG_CURRENT_DESKTOP",
+        "XDG_SESSION_TYPE",
+    ])
+    .env("WAYLAND_DISPLAY", &state.socket_name)
+    .env("XDG_CURRENT_DESKTOP", desktop)
+    .env("XDG_SESSION_TYPE", "wayland");
+    if let Some(x) = &state.xdisplay {
+        cmd.arg("DISPLAY").env("DISPLAY", &x.name);
+    }
+    match cmd.spawn() {
+        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Err(err) => tracing::warn!("Telling D-Bus and systemd about the session failed: {err}"),
+    }
 }
 
 /// Starts a program inside InfinityDesk: it connects to our socket, not to the host compositor.

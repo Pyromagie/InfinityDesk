@@ -6,9 +6,10 @@ set -eu
 cd "$(dirname "$0")"
 
 # What InfinityDesk needs (Arch package names): compiler and libraries to build it, and the
-# default terminal and launcher, and xwayland-satellite for X11 programs.
+# default terminal and launcher, xwayland-satellite for X11 programs, and the portals for screen
+# sharing and file dialogs.
 PACKAGES="gcc pkgconf wayland libxkbcommon libinput libdrm mesa libglvnd systemd-libs seatd
-kitty fuzzel xwayland-satellite"
+kitty fuzzel xwayland-satellite xdg-desktop-portal-wlr xdg-desktop-portal-gtk"
 
 # 1. Required software
 if command -v pacman >/dev/null; then
@@ -37,7 +38,9 @@ cargo build --release
 installed() { cmp -s "$1" "$2"; }
 if installed target/release/infinitydesk /usr/local/bin/infinitydesk &&
     installed resources/infinitydesk-session /usr/local/bin/infinitydesk-session &&
-    installed resources/infinitydesk.desktop /usr/share/wayland-sessions/infinitydesk.desktop; then
+    installed resources/infinitydesk.desktop /usr/share/wayland-sessions/infinitydesk.desktop &&
+    installed resources/infinitydesk-portals.conf \
+        /usr/share/xdg-desktop-portal/infinitydesk-portals.conf; then
     echo "InfinityDesk is already installed and up to date. Nothing to do."
     exit 0
 fi
@@ -45,6 +48,7 @@ if [ -e /usr/local/bin/infinitydesk ]; then action=Updated; else action=Installe
 echo "Installing InfinityDesk (needs sudo)..."
 sudo install -Dm755 target/release/infinitydesk resources/infinitydesk-session -t /usr/local/bin/
 sudo install -Dm644 resources/infinitydesk.desktop -t /usr/share/wayland-sessions/
+sudo install -Dm644 resources/infinitydesk-portals.conf -t /usr/share/xdg-desktop-portal/
 
 echo "$action InfinityDesk. Log out and choose \"InfinityDesk\" in the login screen."
 echo "Log of the session: ~/.local/state/infinitydesk.log"

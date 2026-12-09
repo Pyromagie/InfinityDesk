@@ -150,7 +150,10 @@ cargo run --release -- -c firefox    # with a program inside
 - **Sandboxes:** programs in Flatpak (security-context) cannot see or steer others: no window list,
   clipboard history, screen lock or bars
 - **Screenshots and recordings** with grim, hyprshot, wf-recorder and the like (wlr-screencopy):
-  a monitor or a part of it; while the screen is locked, only the lock is seen
+  a monitor or a part of it; while the screen is locked, only the lock is seen. **Screen sharing**
+  (browsers, OBS) through xdg-desktop-portal-wlr: `install.sh` installs it and
+  `infinitydesk-portals.conf`, and the standalone session tells D-Bus and systemd its
+  `WAYLAND_DISPLAY`, so portals find it
 - **Night light** with wlsunset, the Dux Shell and the like (wlr-gamma-control; standalone only)
 - **Focus requests** (xdg-activation): a program with the keyboard can hand it on, e.g. a terminal
   to the browser that opens a link; programs cannot steal the focus on their own. Others only
