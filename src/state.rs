@@ -25,6 +25,7 @@ use crate::{
     grabs::ResizeGlide,
     handlers::{
         Gamma, GammaData, Lock, OutputManagement, OutputManagementData, OutputPowerData,
+        asked_fullscreen,
         window_list::{self, WindowList, WindowListData},
     },
     monitor::Monitors,
@@ -696,7 +697,7 @@ impl InfinityDesk {
         }
         self.focus_window(&window);
         // Leaving fullscreen, it is back at the place it got above.
-        if rules.open_fullscreen {
+        if rules.open_fullscreen || asked_fullscreen(&window) {
             self.start_fullscreen(&window);
         }
     }

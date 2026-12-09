@@ -403,6 +403,8 @@ struct Windows {
     exported: Option<String>,
     /// A handle from another program: the next window opened names that window its parent.
     foreign_parent: Option<String>,
+    /// The next window opened asks for fullscreen before its first commit.
+    fullscreen_first: bool,
     /// Like an editor: the text that came from the input method.
     typed: Vec<String>,
     input_methods: Option<ZwpInputMethodManagerV2>,
@@ -496,6 +498,9 @@ impl Client {
                 .unwrap()
                 .import_toplevel(handle, &qh, ());
             imported.set_parent_of(&surface);
+        }
+        if std::mem::take(&mut w.fullscreen_first) {
+            toplevel.set_fullscreen(None);
         }
         // Like kitty: it can do without a titlebar of its own.
         let decorations = w.decorations.as_ref().unwrap();
@@ -1809,6 +1814,13 @@ fn a_program_can_ask_for_fullscreen_and_leave_it() {
     assert_eq!(client.windows.list[0].size, (1920, 1080));
     client.fullscreen(0, false);
     assert_eq!(desk.rect("one"), before);
+    // Asked before its first frame (some video players): it opens fullscreen.
+    client.windows.fullscreen_first = true;
+    client.open("two", "Two");
+    assert_eq!(desk.rect("two")[2..], [1920, 1080]);
+    assert_eq!(desk.eval("return find('two').fullscreen"), ["true"]);
+    client.fullscreen(1, false);
+    assert_eq!(desk.rect("two")[2..], [HALF.0, HALF.1]);
 }
 
 #[test]

@@ -16,7 +16,7 @@ pub use output_management::{
 };
 pub use output_power::OutputPowerData;
 pub use session_lock::Lock;
-pub use xdg_shell::app_id_and_title;
+pub use xdg_shell::{app_id_and_title, asked_fullscreen};
 
 use std::{sync::Arc, time::Duration};
 

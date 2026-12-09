@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use smithay::{
     desktop::{
         PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Window,
@@ -135,6 +137,9 @@ impl XdgShellHandler for InfinityDesk {
     /// The client asks to fill the screen (e.g. a video player): same as Alt+F.
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<WlOutput>) {
         match self.window_for_surface(surface.wl_surface()) {
+            // Before its first frame (asked at once by some players): it covers the screen once it
+            // is placed. Answering now would count as its first configure and lose its size.
+            Some(window) if self.unplaced.contains(&window) => asks_fullscreen(&window, true),
             Some(window)
                 if self.fullscreen_monitor(&window).is_none()
                     && self.space.element_geometry(&window).is_some() =>
@@ -150,6 +155,7 @@ impl XdgShellHandler for InfinityDesk {
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
+            asks_fullscreen(&window, false);
             self.end_fullscreen_of(&window);
         }
     }
@@ -382,4 +388,25 @@ pub fn app_id_and_title(toplevel: &ToplevelSurface) -> (String, String) {
         let text = |t: &Option<String>| t.clone().unwrap_or_default();
         (text(&data.app_id), text(&data.title))
     })
+}
+
+/// Whether a window asked for fullscreen before it was placed.
+#[derive(Default)]
+struct AsksFullscreen(Cell<bool>);
+
+fn asks_fullscreen(window: &Window, on: bool) {
+    window
+        .user_data()
+        .insert_if_missing(AsksFullscreen::default);
+    window
+        .user_data()
+        .get::<AsksFullscreen>()
+        .unwrap()
+        .0
+        .set(on);
+}
+
+/// See `AsksFullscreen`.
+pub fn asked_fullscreen(window: &Window) -> bool {
+    (window.user_data().get::<AsksFullscreen>()).is_some_and(|a| a.0.get())
 }
