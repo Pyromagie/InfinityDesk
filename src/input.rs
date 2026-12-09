@@ -11,6 +11,7 @@ use smithay::{
         keyboard::{FilterResult, KeyboardSource, Keysym, Layout, ModifiersState},
         pointer::{AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent},
     },
+    reexports::wayland_server::Resource,
     utils::{Logical, Point, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
@@ -442,6 +443,16 @@ impl InfinityDesk {
             }
         }
 
+        // Pressed on a bar or the lock (unzoomed): remember where it is on the screen.
+        if button_state == ButtonState::Pressed && !pointer.is_grabbed() {
+            let all = [Layer::Overlay, Layer::Top, Layer::Bottom, Layer::Background];
+            let under = self.surface_under(location);
+            let unzoomed = under.filter(|(s, _)| {
+                self.lock.is_some()
+                    || (self.layer_surface_under(location, &all)).is_some_and(|(l, _)| &l == s)
+            });
+            self.held_unzoomed = unzoomed.map(|(s, loc)| (s, loc - location + self.pointer_screen));
+        }
         let view = self.monitor.canvas.viewport_loc();
         pointer.button(
             self,
@@ -453,6 +464,10 @@ impl InfinityDesk {
             },
         );
         pointer.frame(self);
+        // Let go: the pointer goes to what is under it again.
+        if button_state == ButtonState::Released && self.held_unzoomed.take().is_some() {
+            self.pointer_moved(location, time);
+        }
         // The view snapped when a pan ended: the canvas moved under the pointer.
         if self.monitor.canvas.viewport_loc() != view {
             let screen = self.pointer_screen;
@@ -549,7 +564,14 @@ impl InfinityDesk {
     pub fn pointer_moved(&mut self, pos: Point<f64, Logical>, time: InputTime) {
         self.pointer_screen = self.monitor.canvas.canvas_to_screen(pos);
         let pointer = self.seat.get_pointer().unwrap();
-        let under = self.surface_under(pos);
+        let mut under = self.surface_under(pos);
+        // A button held on a bar or the lock: outside of the program's surfaces, it still gets the
+        // pointer in screen pixels (the grab would go on from the last spot in canvas pixels).
+        if let Some((held, origin)) = (self.held_unzoomed.as_ref()).filter(|(s, _)| s.is_alive())
+            && !(under.as_ref()).is_some_and(|(s, _)| s.id().same_client_as(&held.id()))
+        {
+            under = Some((held.clone(), pos - self.pointer_screen + *origin));
+        }
         let serial = SERIAL_COUNTER.next_serial();
         let motion = MotionEvent {
             location: pos,

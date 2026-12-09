@@ -2263,6 +2263,22 @@ fn zoomed_out_windows_know_they_are_seen() {
 }
 
 #[test]
+fn dragging_out_of_a_bar_keeps_screen_pixels() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    let (bar, _) = client.open_bar(KeyboardInteractivity::None);
+    desk.eval("desk.run(desk.zoom_out)");
+    // Like a slider: pressed in the bar, pulled down and to the right, out of it.
+    desk.input("move -9999 -9999; move 100 20; button left down; move 100 100");
+    client.sync();
+    assert_eq!(client.windows.pointer, Some(bar));
+    assert_eq!(client.windows.pointer_at, (200.0, 120.0));
+    desk.input("move 50 0; button left up");
+    client.sync();
+    assert_eq!(client.windows.pointer, None);
+}
+
+#[test]
 fn menus_of_bars_stay_on_the_screen() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);
