@@ -32,10 +32,15 @@ use crate::{
     xwayland::XDisplay,
 };
 use smithay::{
+    backend::renderer::element::RenderElementStates,
     desktop::{
         PopupManager, Space, Window, WindowSurfaceType, layer_map_for_output,
         space::SpaceElement,
-        utils::{send_frames_surface_tree, under_from_surface_tree},
+        utils::{
+            OutputPresentationFeedback, send_frames_surface_tree,
+            surface_presentation_feedback_flags_from_states,
+            take_presentation_feedback_surface_tree, under_from_surface_tree,
+        },
     },
     input::{
         Seat, SeatState,
@@ -48,6 +53,7 @@ use smithay::{
             generic::Generic,
             timer::{TimeoutAction, Timer},
         },
+        wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind,
         wayland_protocols_wlr::{
             foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1,
             gamma_control::v1::server::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1,
@@ -74,6 +80,7 @@ use smithay::{
         keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
         output::OutputManagerState,
         pointer_constraints::PointerConstraintsState,
+        presentation::PresentationState,
         relative_pointer::RelativePointerManagerState,
         security_context::SecurityContextState,
         selection::{
@@ -215,6 +222,8 @@ pub struct InfinityDesk {
     pub shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
     /// Programs hand on the focus.
     pub activation_state: XdgActivationState,
+    /// Programs learn when their frame was on the screen (videos, games: steadier pictures).
+    pub presentation_state: PresentationState,
     /// A window of one program names a window of another as its parent (file dialogs of portals).
     pub xdg_foreign_state: XdgForeignState,
     /// Tells programs when nobody is there.
@@ -261,6 +270,8 @@ impl InfinityDesk {
             OutputManagementData,
         );
         let activation_state = XdgActivationState::new::<Self>(&dh);
+        let monotonic = libc::CLOCK_MONOTONIC as u32;
+        let presentation_state = PresentationState::new::<Self>(&dh, monotonic);
         let xdg_foreign_state = XdgForeignState::new::<Self>(&dh);
         let shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
         // Games and 3D programs: plain pointer movement, and holding the pointer.
@@ -367,6 +378,7 @@ impl InfinityDesk {
             session_lock_state,
             idle_notifier,
             activation_state,
+            presentation_state,
             xdg_foreign_state,
             shortcuts_inhibit_state,
             typing_keymap: None,
@@ -521,6 +533,48 @@ impl InfinityDesk {
             }
             self.glide_window(&w, geo.loc + shift);
         }
+    }
+
+    /// Just before a frame goes to `output`: what is seen there wants to hear when it is on the
+    /// screen (presentation-time). `states`: how the frame was drawn (`None`: not drawn).
+    pub fn presentation_feedback(
+        &self,
+        output: &Output,
+        states: Option<&RenderElementStates>,
+    ) -> OutputPresentationFeedback {
+        let mut feedback = OutputPresentationFeedback::new(output);
+        let Some(i) = self.monitor.position(output) else {
+            return feedback;
+        };
+        let here = |_: &WlSurface, _: &_| Some(output.clone());
+        let kind = |surface: &WlSurface, _: &_| {
+            states.map_or(Kind::empty(), |states| {
+                surface_presentation_feedback_flags_from_states(surface, None, states)
+            })
+        };
+        let monitor = &self.monitor.list[i];
+        if self.lock.is_some() {
+            if let Some(lock) = &monitor.lock_surface {
+                take_presentation_feedback_surface_tree(
+                    lock.wl_surface(),
+                    &mut feedback,
+                    here,
+                    kind,
+                );
+            }
+            return feedback;
+        }
+        let view = monitor.canvas.viewport();
+        for window in self.space.elements() {
+            let bbox = self.space.element_bbox(window).map(|r| r.to_f64());
+            if bbox.is_some_and(|b| view.overlaps(b)) && self.monitor_of(window) == i {
+                window.take_presentation_feedback(&mut feedback, here, kind);
+            }
+        }
+        for layer in layer_map_for_output(output).layers() {
+            layer.take_presentation_feedback(&mut feedback, here, kind);
+        }
+        feedback
     }
 
     /// After a frame: tells apps they may draw their next one, and tidies up.

@@ -13,11 +13,15 @@ use smithay::{
     },
     input::pointer::{CursorIcon, CursorImageStatus},
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
-    reexports::calloop::{
-        EventLoop,
-        timer::{TimeoutAction, Timer},
+    reexports::{
+        calloop::{
+            EventLoop,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind,
     },
-    utils::Transform,
+    utils::{Clock, Monotonic, Transform},
+    wayland::presentation::Refresh,
 };
 
 use crate::{
@@ -144,7 +148,7 @@ pub fn init_winit(
                                 &elements,
                                 state.background(),
                             )
-                            .map(|result| result.damage.cloned())
+                            .map(|result| (result.damage.cloned(), result.states))
                             .inspect_err(|err| tracing::error!("rendering failed: {err:?}"))
                             .ok()
                     }
@@ -153,14 +157,24 @@ pub fn init_winit(
                         None
                     }
                 };
-                let changed = matches!(damage, Some(Some(_)));
+                let changed = matches!(damage, Some((Some(_), _)));
                 let shown = match damage {
-                    Some(Some(damage)) => backend
-                        .submit(Some(&damage))
-                        .inspect_err(|err| tracing::warn!("submitting the frame failed: {err:?}"))
-                        .is_ok(),
+                    Some((Some(damage), states)) => {
+                        let mut feedback = state.presentation_feedback(&output, Some(&states));
+                        let shown = (backend.submit(Some(&damage)))
+                            .inspect_err(|err| {
+                                tracing::warn!("submitting the frame failed: {err:?}")
+                            })
+                            .is_ok();
+                        // The host shows it with its next frame; when exactly, it does not say.
+                        if shown {
+                            let now = Clock::<Monotonic>::new().now();
+                            feedback.presented(now, Refresh::Unknown, 0, Kind::Vsync);
+                        }
+                        shown
+                    }
                     // Nothing changed: nothing to show.
-                    Some(None) => true,
+                    Some((None, _)) => true,
                     None => false,
                 };
                 match shown {

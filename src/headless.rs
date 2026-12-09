@@ -8,11 +8,15 @@ use std::time::Duration;
 use smithay::{
     backend::input::InputTime,
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
-    reexports::calloop::{
-        EventLoop,
-        timer::{TimeoutAction, Timer},
+    reexports::{
+        calloop::{
+            EventLoop,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind,
     },
-    utils::Transform,
+    utils::{Clock, Monotonic, Transform},
+    wayland::presentation::Refresh,
 };
 
 use crate::InfinityDesk;
@@ -49,6 +53,10 @@ pub fn init_headless(
             };
             for output in &outputs {
                 state.lock_shown(output);
+                // As if it were on the screen now.
+                let mut feedback = state.presentation_feedback(output, None);
+                let now = Clock::<Monotonic>::new().now();
+                feedback.presented(now, Refresh::fixed(frame), 0, Kind::empty());
                 state.send_frames(output);
             }
             TimeoutAction::ToDuration(frame)

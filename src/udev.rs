@@ -13,7 +13,8 @@ use smithay::{
             gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
         },
         drm::{
-            DrmDevice, DrmDeviceFd, DrmDeviceNotifier, DrmEvent, DrmNode,
+            DrmDevice, DrmDeviceFd, DrmDeviceNotifier, DrmEvent, DrmEventMetadata, DrmEventTime,
+            DrmNode,
             compositor::{DrmCompositor, FrameFlags},
             exporter::gbm::GbmFramebufferExporter,
         },
@@ -24,6 +25,7 @@ use smithay::{
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
         udev::{UdevBackend, UdevEvent, all_gpus},
     },
+    desktop::utils::OutputPresentationFeedback,
     output::{Mode as WlMode, Output, PhysicalProperties, Scale, Subpixel},
     reexports::{
         calloop::{
@@ -33,9 +35,10 @@ use smithay::{
         drm::control::{Device as _, Mode as DrmMode, ModeTypeFlags, connector, crtc},
         input::{AccelProfile, Device as InputDevice, DeviceCapability, Libinput},
         rustix::fs::OFlags,
+        wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind,
     },
-    utils::{DeviceFd, Logical, Point},
-    wayland::dmabuf::DmabufFeedbackBuilder,
+    utils::{Clock, DeviceFd, Logical, Monotonic, Point},
+    wayland::{dmabuf::DmabufFeedbackBuilder, presentation::Refresh},
 };
 
 use crate::{
@@ -87,6 +90,8 @@ struct Screen {
     /// Nothing had changed: a look again is planned (after `frame_time`).
     redraw_planned: bool,
     frame_time: Duration,
+    /// Who wants to hear when the frame on its way is on the screen (presentation-time).
+    feedback: Option<OutputPresentationFeedback>,
 }
 
 impl Udev {
@@ -307,8 +312,8 @@ pub fn init_udev(
     })?;
 
     // A frame reached the screen.
-    handle.insert_source(notifier, |event, _, state| match event {
-        DrmEvent::VBlank(crtc) => state.frame_shown(crtc),
+    handle.insert_source(notifier, |event, metadata, state| match event {
+        DrmEvent::VBlank(crtc) => state.frame_shown(crtc, metadata),
         DrmEvent::Error(err) => tracing::warn!("Screen error: {err}"),
     })?;
 
@@ -439,6 +444,7 @@ impl Udev {
             frame_pending: false,
             redraw_planned: false,
             frame_time: frame_time(wl_mode),
+            feedback: None,
         });
         Ok(output)
     }
@@ -636,6 +642,8 @@ impl InfinityDesk {
             FrameFlags::DEFAULT,
         );
         let (mut unchanged, mut failed) = (false, false);
+        // How it was drawn, for who wants to hear when it is shown.
+        let states = (rendered.as_ref().ok()).map(|frame| frame.states.clone());
         screen.frame_pending = match rendered {
             Ok(frame) if !frame.is_empty => match screen.compositor.queue_frame(locked) {
                 Ok(()) => true,
@@ -687,6 +695,12 @@ impl InfinityDesk {
         if locked && unchanged {
             self.lock_shown(output);
         }
+        if changed {
+            let feedback = self.presentation_feedback(output, states.as_ref());
+            if let Some(screen) = self.screen(crtc) {
+                screen.feedback = Some(feedback);
+            }
+        }
         self.send_frames(output);
     }
 
@@ -696,9 +710,27 @@ impl InfinityDesk {
     }
 
     /// The last frame is on the screen now: on to the next one.
-    fn frame_shown(&mut self, crtc: crtc::Handle) {
+    fn frame_shown(&mut self, crtc: crtc::Handle, metadata: &Option<DrmEventMetadata>) {
         if let Some(screen) = self.screen(crtc) {
             screen.frame_pending = false;
+            // When, as the graphics card says (else now), for videos and games.
+            if let Some(mut feedback) = screen.feedback.take() {
+                let refresh = Refresh::fixed(screen.frame_time);
+                let at = metadata.as_ref().and_then(|m| match m.time {
+                    DrmEventTime::Monotonic(at) if !at.is_zero() => Some((at, m.sequence)),
+                    _ => None,
+                });
+                match at {
+                    Some((at, sequence)) => {
+                        let kind = Kind::Vsync | Kind::HwClock | Kind::HwCompletion;
+                        feedback.presented::<_, Monotonic>(at, refresh, sequence as u64, kind);
+                    }
+                    None => {
+                        let now = Clock::<Monotonic>::new().now();
+                        feedback.presented(now, refresh, 0, Kind::Vsync);
+                    }
+                }
+            }
             match screen.compositor.frame_submitted() {
                 // Drawn while locked.
                 Ok(Some(true)) => {

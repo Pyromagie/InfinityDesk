@@ -63,6 +63,7 @@ use wayland_protocols::{
     },
     wp::{
         idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_v1, zwp_idle_inhibitor_v1},
+        presentation_time::client::{wp_presentation, wp_presentation_feedback},
         primary_selection::zv1::client::{
             zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1,
             zwp_primary_selection_offer_v1,
@@ -381,6 +382,9 @@ struct Windows {
     lock_refused: bool,
     text_inputs: Option<ZwpTextInputManagerV3>,
     exporter: Option<zxdg_exporter_v2::ZxdgExporterV2>,
+    presentation: Option<wp_presentation::WpPresentation>,
+    /// How the last frames asked about went: true shown, false discarded.
+    presented: Vec<bool>,
     importer: Option<zxdg_importer_v2::ZxdgImporterV2>,
     /// The handle of the window exported last (for windows of other programs).
     exported: Option<String>,
@@ -707,6 +711,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                     state.shortcuts = Some(registry.bind(name, 1, qh, ()));
                 }
                 "zxdg_exporter_v2" => state.exporter = Some(registry.bind(name, 1, qh, ())),
+                "wp_presentation" => state.presentation = Some(registry.bind(name, 1, qh, ())),
                 "zxdg_importer_v2" => state.importer = Some(registry.bind(name, 1, qh, ())),
                 "zwp_text_input_manager_v3" => {
                     state.text_inputs = Some(registry.bind(name, 1, qh, ()));
@@ -1327,6 +1332,24 @@ delegate_noop!(Windows: ignore ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Windows: ignore ZwpTextInputManagerV3);
 delegate_noop!(Windows: ignore xdg_positioner::XdgPositioner);
 delegate_noop!(Windows: ignore zxdg_exporter_v2::ZxdgExporterV2);
+delegate_noop!(Windows: ignore wp_presentation::WpPresentation);
+
+impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &wp_presentation_feedback::WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wp_presentation_feedback::Event::Presented { .. } => state.presented.push(true),
+            wp_presentation_feedback::Event::Discarded => state.presented.push(false),
+            _ => {}
+        }
+    }
+}
 delegate_noop!(Windows: ignore zxdg_importer_v2::ZxdgImporterV2);
 delegate_noop!(Windows: ignore zxdg_imported_v2::ZxdgImportedV2);
 
@@ -2434,6 +2457,32 @@ fn unfinished_requests_are_dropped() {
     drop(silent);
     Client::connect(&desk).open("one", "One");
     while !events.next().contains("window.open") {}
+}
+
+#[test]
+fn programs_hear_when_their_frame_was_shown() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    // A new frame that asks when it is on the screen; within 200 ms the answer is there.
+    let frame = |client: &mut Client| {
+        let qh = client.queue.handle();
+        let w = &mut client.windows;
+        let surface = w.list[0].surface.clone();
+        w.presentation.as_ref().unwrap().feedback(&surface, &qh, ());
+        w.draw(0, &qh);
+        let start = Instant::now();
+        while client.windows.presented.is_empty() && start.elapsed() < Duration::from_millis(200) {
+            client.sync();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::mem::take(&mut client.windows.presented)
+    };
+    assert_eq!(frame(&mut client), [true]);
+    // Out of sight it is not shown; the next frame replaces it.
+    desk.eval("local v = desk.outputs()[1].view; desk.move(find('one').id, v.x + 5000, v.y)");
+    assert_eq!(frame(&mut client), []);
+    assert_eq!(frame(&mut client), [false]);
 }
 
 #[test]
