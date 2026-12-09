@@ -265,6 +265,7 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 | Pan the view                    | Mod + Ctrl + Shift + arrow keys                    |
 | Zoom in / out (screen middle)   | Mod + Plus / Mod + Minus                           |
 | Center the active cluster       | Mod + C                                            |
+| Active cluster to the top left  | Mod + A                                            |
 | Overview (all windows)          | Mod + Tab or Mod + O; again to go back, or to the  |
 |                                 | window chosen meanwhile (click or Mod + arrow)     |
 | Recently used windows           | Alt + Tab (hold Alt; each Tab goes one further     |
@@ -362,8 +363,8 @@ desk.colors { background = "#1a1a1f", grid = "#474752", accent = "#59a6ff", bord
 -- in any case ("T", "Return", "F11", "space", "Print", ...). Shift+Q means the Q key.
 -- Actions: desk.spawn("command line"), desk.close_window, desk.fullscreen, desk.layout_menu,
 -- desk.focus(dir), desk.swap(dir), desk.resize(dir), desk.pan(dir) with dir "left", "right",
--- "up" or "down", desk.zoom_in, desk.zoom_out, desk.center, desk.overview, desk.recent_windows,
--- desk.screens_off, desk.toggle_shortcuts_inhibit, desk.quit
+-- "up" or "down", desk.zoom_in, desk.zoom_out, desk.center, desk.align, desk.overview,
+-- desk.recent_windows, desk.screens_off, desk.toggle_shortcuts_inhibit, desk.quit
 desk.bind("Mod+B", desk.spawn("firefox"))
 desk.bind("Mod+L", desk.focus("right"))
 desk.unbind("Mod+Tab")

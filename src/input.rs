@@ -555,6 +555,7 @@ impl InfinityDesk {
                     Action::ZoomIn => self.zoom_by(true),
                     Action::ZoomOut => self.zoom_by(false),
                     Action::Center => self.center_cluster(),
+                    Action::Align => self.align_cluster(),
                     Action::Overview => self.toggle_overview(),
                     Action::RecentWindows => self.switch_recent(),
                     _ => {}

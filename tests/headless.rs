@@ -1998,6 +1998,28 @@ end
 "#;
 
 #[test]
+fn mod_a_puts_the_cluster_a_gap_from_the_top_left_corner() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    desk.eval("desk.run(desk.pan('right')) desk.run(desk.pan('down'))");
+    desk.input(&format!(
+        "key {MOD} down; key 30 down; key 30 up; key {MOD} up"
+    ));
+    let one = desk.rect("one");
+    let view = "local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y), v.zoom";
+    assert_eq!(
+        desk.eval(view),
+        [
+            format!("{}", one[0] - 16),
+            format!("{}", one[1] - 16),
+            "1".into()
+        ]
+    );
+}
+
+#[test]
 fn each_monitor_has_its_own_view_of_the_canvas() {
     let desk = Desk::start_with(2, TWO);
     let outputs = "local r = {} for _, o in ipairs(desk.outputs()) do

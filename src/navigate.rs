@@ -6,7 +6,7 @@
 use smithay::{
     backend::input::InputTime,
     desktop::Window,
-    utils::{Logical, Point},
+    utils::{Logical, Point, Size},
 };
 
 use crate::{
@@ -229,6 +229,23 @@ impl InfinityDesk {
         if let Some(bbox) = rects.into_iter().reduce(|a, b| a.merge(b)) {
             let middle = bbox.loc + bbox.size.downscale(2).to_point();
             self.glide_view(|c| c.center_viewport_on(middle.to_f64()));
+        }
+    }
+
+    /// Mod+A: the view glides so the active cluster is a gap away from the screen's top-left
+    /// corner, as after choosing a template (zoomed out if it does not fit).
+    pub fn align_cluster(&mut self) {
+        let Some(active) = self.active.clone() else {
+            return;
+        };
+        let (_, rects) = self.cluster_rects(&active);
+        if let Some(bbox) = rects.into_iter().reduce(|a, b| a.merge(b)) {
+            let gap = self.config.gaps;
+            let area = Rect::new(
+                bbox.loc - Point::from((gap, gap)),
+                bbox.size + Size::from((2 * gap, 2 * gap)),
+            );
+            self.glide_view(|c| c.focus_on(area));
         }
     }
 

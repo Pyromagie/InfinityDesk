@@ -395,6 +395,7 @@ impl Default for Config {
                 ("Mod+F".to_string(), Action::Fullscreen),
                 ("Mod+R".to_string(), Action::LayoutMenu),
                 ("Mod+C".to_string(), Action::Center),
+                ("Mod+A".to_string(), Action::Align),
                 // Mod+O too: while nested, Alt+Tab usually belongs to the host compositor.
                 ("Mod+Tab".to_string(), Action::Overview),
                 ("Mod+O".to_string(), Action::Overview),
@@ -524,6 +525,8 @@ pub enum Action {
     ZoomOut,
     /// Centers the view on the active cluster.
     Center,
+    /// Puts the active cluster a gap away from the screen's top-left corner, as a template does.
+    Align,
     /// Zooms out until all windows fit on the screen, or back.
     Overview,
     /// Goes back through the windows in the order they were used, while the modifiers are held.
@@ -568,13 +571,14 @@ impl Action {
 impl UserData for Action {}
 
 /// The actions that need no argument, by their Lua name.
-const SIMPLE_ACTIONS: [(&str, Action); 15] = [
+const SIMPLE_ACTIONS: [(&str, Action); 16] = [
     ("close_window", Action::CloseWindow),
     ("fullscreen", Action::Fullscreen),
     ("layout_menu", Action::LayoutMenu),
     ("zoom_in", Action::ZoomIn),
     ("zoom_out", Action::ZoomOut),
     ("center", Action::Center),
+    ("align", Action::Align),
     ("overview", Action::Overview),
     ("recent_windows", Action::RecentWindows),
     ("screens_off", Action::ScreensOff),
