@@ -2664,3 +2664,25 @@ fn of_two_neighbors_the_nearer_one_gets_the_keyboard() {
     app.close(0);
     assert_eq!(desk.eval("return desk.focused().app_id"), [r#""right""#]);
 }
+
+#[test]
+fn windows_out_of_sight_draw_rarely() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("video", "Video");
+    // A second window keeps the screen drawing.
+    client.open("seen", "Seen");
+    let away = "local w = find('video') return desk.move(w.id, w.x + 5000, w.y)";
+    assert_eq!(desk.eval(away), ["true"]);
+    client.frames(1);
+    assert!(client.frames(0) < 2);
+    desk.eval("local w = find('video') desk.move(w.id, w.x - 5000, w.y)");
+    assert!(client.frames(0) > 5);
+    // Behind the screen lock too.
+    let mut locker = Client::connect(&desk);
+    let (lock, _) = locker.lock();
+    assert!(client.frames(0) < 2);
+    lock.unlock_and_destroy();
+    locker.sync();
+    assert!(client.frames(0) > 5);
+}

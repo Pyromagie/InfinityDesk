@@ -90,6 +90,9 @@ use smithay::{
     },
 };
 
+/// How often windows out of sight may draw (like niri: a little less than a second).
+const UNSEEN_FRAMES: Duration = Duration::from_millis(995);
+
 /// The complete compositor state.
 pub struct InfinityDesk {
     pub start_time: std::time::Instant,
@@ -519,6 +522,8 @@ impl InfinityDesk {
         }
         // Each window draws at the pace (and scale) of its own monitor.
         let several = self.monitor.list.len() > 1;
+        let viewport =
+            (self.monitor.position(output)).map(|i| self.monitor.list[i].canvas.viewport());
         for window in self.space.elements() {
             if several {
                 if self.monitor.list[self.monitor_of(window)].output.as_ref() != Some(output) {
@@ -526,8 +531,15 @@ impl InfinityDesk {
                 }
                 self.update_scale(window);
             }
-            window.send_frame(output, time, Some(Duration::ZERO), |_, _| {
-                Some(output.clone())
+            // Out of sight (also behind the screen lock) only about once a second, so videos and
+            // animations there do not keep drawing.
+            let bbox = self.space.element_bbox(window).map(|r| r.to_f64());
+            let seen = self.lock.is_none()
+                && viewport
+                    .zip(bbox)
+                    .is_some_and(|(view, bbox)| view.overlaps(bbox));
+            window.send_frame(output, time, Some(UNSEEN_FRAMES), |_, _| {
+                seen.then(|| output.clone())
             });
         }
         for layer in layer_map_for_output(output).layers() {
