@@ -160,6 +160,9 @@ cargo run --release -- -c firefox    # with a program inside
 - **Focus requests** (xdg-activation): a program with the keyboard can hand it on, e.g. a terminal
   to the browser that opens a link; programs cannot steal the focus on their own. Others only
   mark their window as wanting attention (`urgent`, event `window.urgent`, for bars)
+- **Explicit sync** (linux-drm-syncobj; standalone, if the graphics card can): a frame is shown
+  only once the program's GPU has finished it. NVIDIA needs this, or games, Chrome/Electron and
+  X11 programs flicker; the log says `Explicit sync: on`
 - **Frame timing** (presentation-time): programs hear when their frame was on the screen
   (standalone: the moment the graphics card reports), so videos and games run more evenly
 - **Dialogs of other programs** (xdg-foreign): a portal's file dialog (Firefox, Flatpak programs)

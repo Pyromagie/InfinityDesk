@@ -1,15 +1,16 @@
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
     reexports::wayland_server::{
-        Client,
+        Client, Resource,
         protocol::{wl_buffer, wl_surface::WlSurface},
     },
     wayland::{
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, get_parent,
-            is_sync_subsurface,
+            CompositorClientState, CompositorHandler, CompositorState, add_blocker,
+            add_pre_commit_hook, get_parent, is_sync_subsurface, with_states,
         },
+        drm_syncobj::DrmSyncobjCachedState,
         shm::{ShmHandler, ShmState},
     },
 };
@@ -23,6 +24,33 @@ impl CompositorHandler for InfinityDesk {
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
         &client.get_data::<ClientState>().unwrap().compositor_state
+    }
+
+    /// Explicit sync (standalone): a frame is taken only once the program's GPU has finished
+    /// drawing it, else it would show half drawn (flicker, mostly with NVIDIA).
+    fn new_surface(&mut self, surface: &WlSurface) {
+        add_pre_commit_hook::<Self, _>(surface, |state, _, surface| {
+            let acquire = with_states(surface, |states| {
+                let mut cached = states.cached_state.get::<DrmSyncobjCachedState>();
+                cached.pending().acquire_point.clone()
+            });
+            let (Some(Ok((blocker, source))), Some(client)) = (
+                acquire.map(|point| point.generate_blocker()),
+                surface.client(),
+            ) else {
+                return;
+            };
+            let waiting = state.loop_handle.insert_source(source, move |_, _, state| {
+                let dh = state.display_handle.clone();
+                state
+                    .client_compositor_state(&client)
+                    .blocker_cleared(state, &dh);
+                Ok(())
+            });
+            if waiting.is_ok() {
+                add_blocker(surface, blocker);
+            }
+        });
     }
 
     /// A client committed new surface state.

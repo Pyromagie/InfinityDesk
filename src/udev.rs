@@ -38,7 +38,11 @@ use smithay::{
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind,
     },
     utils::{Clock, DeviceFd, Logical, Monotonic, Point},
-    wayland::{dmabuf::DmabufFeedbackBuilder, presentation::Refresh},
+    wayland::{
+        dmabuf::DmabufFeedbackBuilder,
+        drm_syncobj::{DrmSyncobjHandler, DrmSyncobjState, supports_syncobj_eventfd},
+        presentation::Refresh,
+    },
 };
 
 use crate::{
@@ -69,6 +73,8 @@ pub struct Udev {
     pub renderer: GlesRenderer,
     screens: Vec<Screen>,
     handle: LoopHandle<'static, InfinityDesk>,
+    /// Explicit sync (linux-drm-syncobj), if the graphics card can: see `DrmSyncobjHandler`.
+    syncobj: Option<DrmSyncobjState>,
 }
 
 /// A connected monitor.
@@ -92,6 +98,14 @@ struct Screen {
     frame_time: Duration,
     /// Who wants to hear when the frame on its way is on the screen (presentation-time).
     feedback: Option<OutputPresentationFeedback>,
+}
+
+/// Frames with an acquire point wait for it before they are taken (see `new_surface` in
+/// handlers/compositor.rs); the release point is signalled once the buffer is no longer used.
+impl DrmSyncobjHandler for InfinityDesk {
+    fn drm_syncobj_state(&mut self) -> Option<&mut DrmSyncobjState> {
+        self.udev.as_mut()?.syncobj.as_mut()
+    }
 }
 
 impl Udev {
@@ -227,6 +241,14 @@ pub fn init_udev(
     }
     let Gpu { drm, notifier, fd } = gpu.ok_or("no graphics card with a connected monitor found")?;
 
+    // Explicit sync: programs say when the GPU has finished their frame (NVIDIA needs it, as
+    // its driver does not wait on its own; others gain too). Only if the card can wait for it.
+    let syncobj = (supports_syncobj_eventfd(&fd))
+        .then(|| DrmSyncobjState::new::<InfinityDesk>(&state.display_handle, fd.clone()));
+    match syncobj {
+        Some(_) => tracing::info!("Explicit sync: on"),
+        None => tracing::info!("Explicit sync: the graphics card cannot do it"),
+    }
     let gbm = GbmDevice::new(fd)?;
     let egl = unsafe { EGLDisplay::new(gbm.clone())? };
     let render_node = (EGLDevice::device_for_display(&egl).ok())
@@ -340,6 +362,7 @@ pub fn init_udev(
         renderer,
         screens: Vec::new(),
         handle,
+        syncobj,
     });
     state.update_screens();
     if state.monitor.output.is_none() {
