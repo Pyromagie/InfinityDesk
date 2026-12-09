@@ -185,6 +185,18 @@ impl Config {
         settings
     }
 
+    /// Settings for a monitor from elsewhere (a monitor settings program), until the config is
+    /// loaded again.
+    pub fn set_output(&mut self, name: &str, settings: OutputSettings) {
+        self.outputs.push(OutputConfig {
+            name: Some(name.to_string()),
+            mode: settings.mode,
+            scale: Some(settings.scale),
+            transform: Some(settings.transform),
+            position: settings.position,
+        });
+    }
+
     /// The rules for a window: every matching window rule counts, later ones win.
     pub fn rules_for(&self, app_id: &str, title: &str) -> Rules {
         let mut rules = Rules {

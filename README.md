@@ -159,6 +159,10 @@ cargo run --release -- -c firefox    # with a program inside
   (programs in a sandbox only get them this way)
 - **Typing programs** (virtual-keyboard): on-screen keyboards, wtype, a clipboard history that
   pastes with Ctrl+V; their keys count like real ones (shortcuts too) and use their own layout
+- **Monitor settings programs** (wlr-output-management): wlr-randr, wdisplays, kanshi and shells see
+  the monitors and change resolution, scale, orientation and place, like one more `desk.output`
+  until the config is loaded again (nested, only scale and place). Switching a monitor off this
+  way is not supported yet
 - **Idle:** hypridle, swayidle and the like learn when nobody is there (ext-idle-notify), unless a
   video player in sight keeps the screen on (idle-inhibit). `desk.screens_off` switches the
   screens off until the next input:

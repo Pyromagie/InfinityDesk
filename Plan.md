@@ -195,7 +195,7 @@ Pyros Auswahl: keine Titelleisten, Rahmen ums aktive Fenster, abgerundete Ecken 
    - Mauszeiger festhalten für Spiele und 3D-Programme (pointer-constraints, relative-pointer)
    - ✅ Fensterliste für Leisten und Docks (wlr-foreign-toplevel-management; 25.11.2026, ohne Bildschirm getestet)
    - ✅ Fokus-Anfragen (xdg-activation; 9.12.2026, ohne Bildschirm getestet): nur mit einer frischen Eingabe des Programms, das die Tastatur hat (wie anvil/niri); sonst passiert nichts (noch kein „will Aufmerksamkeit“-Zeichen)
-   - Monitore per Werkzeug (output-management)
+   - ✅ Monitore per Werkzeug (wlr-output-management; 9.12.2026, ohne Bildschirm getestet): Auflösung, Skalierung, Drehung, Lage. Wirkt wie ein weiteres `desk.output`, bis die Config neu geladen wird (wie niri/Hyprland; dauerhaft gehört es in die Config). Genestet/headless nur Skalierung und Lage. Noch nicht: Monitor ausschalten (Anfrage scheitert), output-power-management. **Auflösung wechseln eigenständig ungetestet**
    - ✅ Nachtlicht (wlr-gamma-control; wlsunset, Dux Shell; 9.12.2026). Nur eigenständig, die Grafikkarte stellt die Farbkurve; nach dem Konsolenwechsel wird sie neu gesetzt. **Auf echter Hardware ungetestet** (ohne Bildschirm nur geprüft, dass das Protokoll sauber „geht nicht“ sagt)
    - später bei Bedarf: Eingabehilfen (text-input/input-method), Grafiktablett, Touch
 10. **Version 0.1**: Lua-Schnittstelle ab da stabil (nur ergänzen; Umbenennen oder Entfernen nur angekündigt), Installation (installiertes `infinitydesk` statt Build-Ordner), README für Fremde. Danach baut Pyro sein eigenes Setup in einem eigenen Repo darauf auf.

@@ -74,6 +74,10 @@ use wayland_protocols_wlr::{
         zwlr_layer_shell_v1::{self, Layer},
         zwlr_layer_surface_v1::{self, KeyboardInteractivity},
     },
+    output_management::v1::client::{
+        zwlr_output_configuration_head_v1, zwlr_output_configuration_v1, zwlr_output_head_v1,
+        zwlr_output_manager_v1, zwlr_output_mode_v1,
+    },
     screencopy::v1::client::{zwlr_screencopy_frame_v1, zwlr_screencopy_manager_v1},
 };
 
@@ -316,6 +320,12 @@ struct Windows {
     /// The keyboard layouts it was told, the last one in use.
     keymaps: Vec<(OwnedFd, u32)>,
     typing: Option<ZwpVirtualKeyboardManagerV1>,
+    /// Like wlr-randr: the monitors as told, the serial of the last `done`, and how the last
+    /// configuration ended.
+    monitor_settings: Option<zwlr_output_manager_v1::ZwlrOutputManagerV1>,
+    heads: Vec<HeadInfo>,
+    heads_done: Option<u32>,
+    configured: Option<&'static str>,
     /// The keys pressed and let go here.
     keys: Vec<u32>,
     /// Like swaylock: what it heard about the lock it asked for last.
@@ -634,6 +644,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "zwp_virtual_keyboard_manager_v1" => {
                     state.typing = Some(registry.bind(name, 1, qh, ()));
                 }
+                "zwlr_output_manager_v1" => {
+                    state.monitor_settings = Some(registry.bind(name, 3, qh, ()));
+                }
                 "xdg_activation_v1" => state.activation = Some(registry.bind(name, 1, qh, ())),
                 "zwlr_gamma_control_manager_v1" => {
                     state.gamma = Some(registry.bind(name, 1, qh, ()));
@@ -777,6 +790,111 @@ impl Dispatch<ShortcutsInhibitor, ()> for Windows {
         _: &QueueHandle<Self>,
     ) {
         state.all_keys = matches!(event, zwp_keyboard_shortcuts_inhibitor_v1::Event::Active);
+    }
+}
+
+/// A monitor as a monitor settings program sees it.
+struct HeadInfo {
+    head: zwlr_output_head_v1::ZwlrOutputHeadV1,
+    name: String,
+    /// Each with width, height and refresh rate.
+    modes: Vec<(zwlr_output_mode_v1::ZwlrOutputModeV1, i32, i32, i32)>,
+    position: (i32, i32),
+    scale: f64,
+}
+
+impl Dispatch<zwlr_output_manager_v1::ZwlrOutputManagerV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &zwlr_output_manager_v1::ZwlrOutputManagerV1,
+        event: zwlr_output_manager_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwlr_output_manager_v1::Event::Head { head } => state.heads.push(HeadInfo {
+                head,
+                name: String::new(),
+                modes: Vec::new(),
+                position: (0, 0),
+                scale: 0.0,
+            }),
+            zwlr_output_manager_v1::Event::Done { serial } => state.heads_done = Some(serial),
+            _ => {}
+        }
+    }
+
+    wayland_client::event_created_child!(Windows, zwlr_output_manager_v1::ZwlrOutputManagerV1, [
+        zwlr_output_manager_v1::EVT_HEAD_OPCODE => (zwlr_output_head_v1::ZwlrOutputHeadV1, ()),
+    ]);
+}
+
+impl Dispatch<zwlr_output_head_v1::ZwlrOutputHeadV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        head: &zwlr_output_head_v1::ZwlrOutputHeadV1,
+        event: zwlr_output_head_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use zwlr_output_head_v1::Event;
+        let Some(info) = state.heads.iter_mut().find(|h| &h.head == head) else {
+            return;
+        };
+        match event {
+            Event::Name { name } => info.name = name,
+            Event::Mode { mode } => info.modes.push((mode, 0, 0, 0)),
+            Event::Position { x, y } => info.position = (x, y),
+            Event::Scale { scale } => info.scale = scale,
+            Event::Finished => state.heads.retain(|h| &h.head != head),
+            _ => {}
+        }
+    }
+
+    wayland_client::event_created_child!(Windows, zwlr_output_head_v1::ZwlrOutputHeadV1, [
+        zwlr_output_head_v1::EVT_MODE_OPCODE => (zwlr_output_mode_v1::ZwlrOutputModeV1, ()),
+    ]);
+}
+
+impl Dispatch<zwlr_output_mode_v1::ZwlrOutputModeV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        mode: &zwlr_output_mode_v1::ZwlrOutputModeV1,
+        event: zwlr_output_mode_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let modes = state.heads.iter_mut().flat_map(|h| h.modes.iter_mut());
+        let Some(m) = modes.into_iter().find(|m| &m.0 == mode) else {
+            return;
+        };
+        match event {
+            zwlr_output_mode_v1::Event::Size { width, height } => (m.1, m.2) = (width, height),
+            zwlr_output_mode_v1::Event::Refresh { refresh } => m.3 = refresh,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwlr_output_configuration_v1::ZwlrOutputConfigurationV1, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &zwlr_output_configuration_v1::ZwlrOutputConfigurationV1,
+        event: zwlr_output_configuration_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use zwlr_output_configuration_v1::Event;
+        state.configured = match event {
+            Event::Succeeded => Some("succeeded"),
+            Event::Failed => Some("failed"),
+            Event::Cancelled => Some("cancelled"),
+            _ => None,
+        };
     }
 }
 
@@ -1060,6 +1178,7 @@ delegate_noop!(Windows: ignore zxdg_decoration_manager_v1::ZxdgDecorationManager
 delegate_noop!(Windows: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
 delegate_noop!(Windows: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(Windows: ignore ShortcutsManager);
+delegate_noop!(Windows: ignore zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1);
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Windows: ignore ZwpVirtualKeyboardV1);
 delegate_noop!(Windows: ignore zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1);
@@ -1997,7 +2116,7 @@ fn programs_in_a_sandbox_have_no_access_to_others() {
     let mut inside = Client::connect_to(&desk, &socket);
     let w = &inside.windows;
     assert!(w.lock_manager.is_none() && w.window_list.is_none() && w.screencopy.is_none());
-    assert!(w.gamma.is_none() && w.typing.is_none());
+    assert!(w.gamma.is_none() && w.typing.is_none() && w.monitor_settings.is_none());
     assert!(w.data_control.is_none() && w.layer_shell.is_none() && w.security.is_none());
     // Everything else is there.
     assert!(w.primary.is_some() && w.idle_notifier.is_some());
@@ -2219,4 +2338,88 @@ fn programs_can_type_with_their_own_layout() {
     app.sync();
     assert_eq!(app.keys(), [30, 30, 30, 30]);
     assert_eq!(app.windows.keymaps.len(), told + 2);
+}
+
+impl Client {
+    /// Like wlr-randr: sets every monitor (`change` may change the settings of each), and says
+    /// how it ended. `serial`: made for that state instead of the last one told.
+    fn configure(
+        &mut self,
+        serial: Option<u32>,
+        change: impl Fn(&HeadInfo, &zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1),
+    ) -> &'static str {
+        let w = &self.windows;
+        let qh = self.queue.handle();
+        let serial = serial.unwrap_or(w.heads_done.unwrap());
+        let config = w
+            .monitor_settings
+            .as_ref()
+            .unwrap()
+            .create_configuration(serial, &qh, ());
+        for head in &w.heads {
+            change(head, &config.enable_head(&head.head, &qh, ()));
+        }
+        config.apply();
+        self.windows.configured = None;
+        self.sync();
+        self.windows.configured.unwrap()
+    }
+}
+
+#[test]
+fn monitor_settings_programs_see_and_change_the_monitors() {
+    let desk = Desk::start_with(2, TWO);
+    let mut randr = Client::connect(&desk);
+    // The monitors are told after the first round.
+    randr.sync();
+    let w = &randr.windows;
+    let names: Vec<&str> = w.heads.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(names, ["headless", "headless-2"]);
+    assert_eq!(
+        w.heads[1]
+            .modes
+            .iter()
+            .map(|m| (m.1, m.2, m.3))
+            .collect::<Vec<_>>(),
+        [(1280, 720, 60_000)]
+    );
+    assert_eq!((w.heads[1].position, w.heads[1].scale), ((1920, 0), 1.0));
+    let first_serial = w.heads_done.unwrap();
+    // The second one below the first, at a scale of 2.
+    let below =
+        |head: &HeadInfo,
+         settings: &zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1| {
+            if head.name == "headless-2" {
+                settings.set_position(0, 1080);
+                settings.set_scale(2.0);
+            }
+        };
+    assert_eq!(randr.configure(None, below), "succeeded");
+    let place = "local o = desk.outputs()[2]; return o.x, o.y, o.scale";
+    assert_eq!(desk.eval(place), ["0", "1080", "2"]);
+    // The programs are told.
+    assert_eq!(
+        (
+            randr.windows.heads[1].position,
+            randr.windows.heads[1].scale
+        ),
+        ((0, 1080), 2.0)
+    );
+    // Made for an old state: cancelled.
+    assert_eq!(randr.configure(Some(first_serial), |_, _| {}), "cancelled");
+    // Without own screens, the resolution stays.
+    let bigger =
+        |_: &HeadInfo,
+         settings: &zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1| {
+            settings.set_custom_mode(800, 600, 0);
+        };
+    assert_eq!(randr.configure(None, bigger), "failed");
+    // Nor the orientation.
+    let turned =
+        |_: &HeadInfo,
+         settings: &zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1| {
+            settings.set_transform(wayland_client::protocol::wl_output::Transform::_90);
+        };
+    assert_eq!(randr.configure(None, turned), "failed");
+    assert_eq!(desk.eval(place), ["0", "1080", "2"]);
 }

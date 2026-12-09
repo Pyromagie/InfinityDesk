@@ -89,6 +89,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.dispatch_events();
         state.update_idle_inhibit();
         state.update_window_list();
+        state.update_output_heads();
         let _ = state.display_handle.flush_clients();
     })?;
     if let Some(path) = ipc_socket {

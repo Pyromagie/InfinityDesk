@@ -22,7 +22,7 @@ use crate::{
     config::Config,
     grabs::ResizeGlide,
     handlers::{
-        Gamma, GammaData, Lock,
+        Gamma, GammaData, Lock, OutputManagement, OutputManagementData,
         window_list::{self, WindowList, WindowListData},
     },
     monitor::Monitors,
@@ -49,6 +49,7 @@ use smithay::{
         wayland_protocols_wlr::{
             foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1,
             gamma_control::v1::server::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1,
+            output_management::v1::server::zwlr_output_manager_v1::ZwlrOutputManagerV1,
             screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1,
         },
         wayland_server::{
@@ -152,6 +153,8 @@ pub struct InfinityDesk {
     pub lock: Option<Lock>,
     /// The screens are switched off until the next input (see `idle.rs`).
     pub screens_off: bool,
+    /// Programs that see and change the monitor settings.
+    pub output_management: OutputManagement,
     /// Night lights setting the color curve of a monitor.
     pub gamma: Vec<Gamma>,
     /// Screenshots waiting for their monitor to be drawn.
@@ -226,6 +229,10 @@ impl InfinityDesk {
             crate::screencopy::ScreencopyData,
         );
         dh.create_global::<Self, ZwlrGammaControlManagerV1, _>(1, GammaData);
+        dh.create_global::<Self, ZwlrOutputManagerV1, _>(
+            crate::handlers::OUTPUT_MANAGEMENT_VERSION,
+            OutputManagementData,
+        );
         let activation_state = XdgActivationState::new::<Self>(&dh);
         let shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
         VirtualKeyboardManagerState::new::<Self, _>(&dh, trusted);
@@ -300,6 +307,7 @@ impl InfinityDesk {
             window_list: WindowList::default(),
             screencopies: Vec::new(),
             gamma: Vec::new(),
+            output_management: OutputManagement::default(),
             idle_inhibitors: Vec::new(),
             gesture: None,
             resizing: HashMap::new(),
@@ -418,18 +426,21 @@ impl InfinityDesk {
             if old.output(&output.name()) == new {
                 continue;
             }
-            match &mut self.udev {
-                Some(udev) => udev.apply_output_settings(&output, &new, &self.config),
-                // Nested, only the scale: the host decides size and orientation.
-                None => output.change_current_state(
-                    None,
-                    None,
-                    Some(Scale::Fractional(new.scale)),
-                    None,
-                ),
-            }
-            self.output_changed(&output);
+            self.apply_output(&output);
         }
+    }
+
+    /// Applies the settings of the config to a monitor.
+    pub fn apply_output(&mut self, output: &Output) {
+        let new = self.config.output(&output.name());
+        match &mut self.udev {
+            Some(udev) => udev.apply_output_settings(output, &new, &self.config),
+            // Nested, only the scale: the host decides size and orientation.
+            None => {
+                output.change_current_state(None, None, Some(Scale::Fractional(new.scale)), None)
+            }
+        }
+        self.output_changed(output);
     }
 
     /// Moves clusters that lie (partly) outside the canvas back in, each as a whole.

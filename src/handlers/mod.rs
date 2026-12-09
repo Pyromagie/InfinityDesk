@@ -3,11 +3,15 @@
 mod compositor;
 mod gamma;
 mod layer_shell;
+mod output_management;
 mod session_lock;
 pub mod window_list;
 mod xdg_shell;
 
 pub use gamma::{Gamma, GammaData};
+pub use output_management::{
+    OutputManagement, OutputManagementData, VERSION as OUTPUT_MANAGEMENT_VERSION,
+};
 pub use session_lock::Lock;
 pub use xdg_shell::app_id_and_title;
 

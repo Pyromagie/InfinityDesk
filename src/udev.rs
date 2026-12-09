@@ -392,7 +392,14 @@ impl Udev {
             Some(Scale::Fractional(settings.scale)),
             Some((0, 0).into()),
         );
-        output.set_preferred(wl_mode);
+        // All its modes, for monitor settings programs.
+        for mode in &modes {
+            output.add_mode(WlMode::from(*mode));
+        }
+        let preferred = modes
+            .iter()
+            .find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED));
+        output.set_preferred(preferred.map_or(wl_mode, |m| WlMode::from(*m)));
 
         let surface = (self.drm).create_surface(crtc, mode, &[connector.handle()])?;
         let mut planes = self.drm.planes(&crtc)?;
