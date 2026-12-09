@@ -183,170 +183,7 @@ impl InfinityDesk {
             }
 
             InputEvent::PointerButton { event, .. } => {
-                let pointer = self.seat.get_pointer().unwrap();
-                let keyboard = self.seat.get_keyboard().unwrap();
-                let serial = SERIAL_COUNTER.next_serial();
-                let button_state = event.state();
-
-                let button = event.button_code();
-
-                // Clicking a window raises and focuses it (with its cluster); clicking empty space unfocuses.
-                // The default mouse controls (the buttons can be changed with `desk.bind`):
-                //   Mod + left-drag on a window          -> move the window's whole cluster
-                //   Mod + left, hold still, then drag  -> pull just this window out of its cluster
-                //                                         (or all marked windows, if it is marked)
-                //   Mod + right-drag on a window         -> resize it at the nearest edges; neighbors
-                //                                         in the cluster follow (Shift: they move)
-                //   Mod + Shift + click on a window      -> mark / unmark it
-                //   Mod + Shift + drag on empty canvas   -> mark windows with a selection box
-                //   left-drag on a window border         -> resize it (Shift: the cluster moves)
-                //   left-drag on empty canvas   -> pan the viewport
-                // Where the pointer is on the canvas now (the view may have moved since the last
-                // pointer motion, e.g. by panning).
-                let location = self.monitor.canvas.screen_to_canvas(self.pointer_screen);
-                if location != pointer.current_location() {
-                    self.pointer_moved(location, event.time());
-                }
-                // While the screen is locked, the lock just gets the click.
-                let locked = self.lock.is_some();
-                // The template menu: a click on a slot chooses it, a click outside closes the menu.
-                // Only presses are taken, so a drag still running gets its release.
-                if self.monitor.layout_menu.is_some()
-                    && button_state == ButtonState::Pressed
-                    && !locked
-                {
-                    let screen = self.monitor.canvas.screen_size();
-                    let on_screen = self.monitor.canvas.canvas_to_screen(location);
-                    match layout::menu_hit(screen, on_screen) {
-                        Some((t, s)) => self.choose_template(t, Some(s)),
-                        None if !layout::menu_panel(screen).to_f64().contains(on_screen) => {
-                            self.monitor.layout_menu = None;
-                        }
-                        None => {}
-                    }
-                    let canvas = self.monitor.canvas.screen_to_canvas(on_screen);
-                    self.pointer_moved(canvas, event.time());
-                    return;
-                }
-                // Launchers and bars on top of everything just get the click.
-                let upper = self.upper_layers();
-                let on_layer = (self.layer_surface_under(location, upper)).is_some();
-                if button_state == ButtonState::Pressed && !pointer.is_grabbed() && !locked {
-                    let windows_under = self.space.element_under(location).is_some();
-                    self.click_layer(
-                        location,
-                        match on_layer || windows_under {
-                            true => upper,
-                            false => &[Layer::Bottom, Layer::Background],
-                        },
-                    );
-                }
-                // In the overview, a click on a window chooses it (and is not passed on).
-                let clicked = self.space.element_under(location).map(|(w, _)| w.clone());
-                let plain =
-                    !(self.config.mod_key()).held(&keyboard.modifier_state()) && button == BTN_LEFT;
-                if let Some(window) = (clicked.as_ref())
-                    .filter(|_| self.monitor.overview.is_some() && plain && !on_layer && !locked)
-                    .filter(|_| button_state == ButtonState::Pressed && !pointer.is_grabbed())
-                {
-                    let on_screen = self.monitor.canvas.canvas_to_screen(location);
-                    self.choose_in_overview(window);
-                    self.pointer_moved(
-                        self.monitor.canvas.screen_to_canvas(on_screen),
-                        event.time(),
-                    );
-                    return;
-                }
-                // A fullscreen window just gets the click, nothing on the canvas can be grabbed.
-                let fullscreen = self.monitor.fullscreen.is_some();
-                if button_state == ButtonState::Pressed
-                    && !pointer.is_grabbed()
-                    && !on_layer
-                    && !fullscreen
-                    && !locked
-                {
-                    let mods = keyboard.modifier_state();
-                    let alt = self.config.mod_key().held(&mods);
-                    let bound = self.mouse_bind(Key::Button(button), &mods, clicked.is_none());
-                    let start_data = GrabStartData {
-                        focus: None,
-                        button,
-                        location,
-                    };
-
-                    // A window border (also a bit outside the window) is grabbed to resize it.
-                    let borders = match !alt && button == BTN_LEFT {
-                        true => self.borders_under(location),
-                        false => Vec::new(),
-                    };
-                    if let Some((window, _)) = borders.first() {
-                        self.focus_window(&window.clone());
-                        let grab = DragGrab::resize(self, start_data, borders, mods.shift);
-                        pointer.set_grab(self, grab, serial, Focus::Clear);
-                    } else if let Some(window) = clicked {
-                        self.focus_window(&window);
-                        if bound == Some(Action::DragSelect) {
-                            self.toggle_selected(window);
-                        } else if bound == Some(Action::DragMove) {
-                            let grab = DragGrab::move_window(self, start_data, window);
-                            pointer.set_grab(self, grab, serial, Focus::Clear);
-                        } else if bound == Some(Action::DragResize) {
-                            // Anywhere in the window: the pulling direction decides which edges
-                            // move (see `choose_resize`), the nearest corner first.
-                            let geo = self.space.element_geometry(&window).unwrap();
-                            let near = |p: f64, start: i32, len: i32| p < (start + len / 2) as f64;
-                            let near = [
-                                near(location.x, geo.loc.x, geo.size.w),
-                                near(location.y, geo.loc.y, geo.size.h),
-                            ];
-                            let edge = |start: bool| if start { Edge::Start } else { Edge::End };
-                            let borders =
-                                [(true, true), (false, true), (true, false), (false, false)]
-                                    .map(|(x, y)| {
-                                        (window.clone(), [edge(near[0] == x), edge(near[1] == y)])
-                                    })
-                                    .to_vec();
-                            let grab = DragGrab::resize(self, start_data, borders, mods.shift);
-                            pointer.set_grab(self, grab, serial, Focus::Clear);
-                        }
-                    } else {
-                        self.space.elements().for_each(|w| {
-                            w.set_activated(false);
-                        });
-                        self.space.elements().for_each(|w| {
-                            w.toplevel().unwrap().send_pending_configure();
-                        });
-                        if self.active.take().is_some() {
-                            self.emit("window.focus", &[], None);
-                        }
-                        self.refocus();
-                        if bound == Some(Action::DragSelect) {
-                            let grab = DragGrab::select(self, start_data);
-                            pointer.set_grab(self, grab, serial, Focus::Clear);
-                        } else if bound == Some(Action::DragMove) {
-                            self.selected.clear();
-                            let grab = DragGrab::pan(self, start_data);
-                            pointer.set_grab(self, grab, serial, Focus::Clear);
-                        }
-                    }
-                }
-
-                let view = self.monitor.canvas.viewport_loc();
-                pointer.button(
-                    self,
-                    &ButtonEvent {
-                        button,
-                        state: button_state,
-                        serial,
-                        time: event.time(),
-                    },
-                );
-                pointer.frame(self);
-                // The view snapped when a pan ended: the canvas moved under the pointer.
-                if self.monitor.canvas.viewport_loc() != view {
-                    let screen = self.pointer_screen;
-                    self.pointer_moved(self.monitor.canvas.screen_to_canvas(screen), event.time());
-                }
+                self.pointer_button(event.button_code(), event.state(), event.time())
             }
 
             InputEvent::GestureSwipeBegin { event, .. } => match event.fingers() {
@@ -452,6 +289,161 @@ impl InfinityDesk {
             }
 
             _ => {}
+        }
+    }
+
+    /// A mouse button (or the tip of a pen that acts as the mouse, see `tablet.rs`).
+    pub fn pointer_button(&mut self, button: u32, button_state: ButtonState, time: InputTime) {
+        let pointer = self.seat.get_pointer().unwrap();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let serial = SERIAL_COUNTER.next_serial();
+
+        // Clicking a window raises and focuses it (with its cluster); clicking empty space unfocuses.
+        // The default mouse controls (the buttons can be changed with `desk.bind`):
+        //   Mod + left-drag on a window          -> move the window's whole cluster
+        //   Mod + left, hold still, then drag  -> pull just this window out of its cluster
+        //                                         (or all marked windows, if it is marked)
+        //   Mod + right-drag on a window         -> resize it at the nearest edges; neighbors
+        //                                         in the cluster follow (Shift: they move)
+        //   Mod + Shift + click on a window      -> mark / unmark it
+        //   Mod + Shift + drag on empty canvas   -> mark windows with a selection box
+        //   left-drag on a window border         -> resize it (Shift: the cluster moves)
+        //   left-drag on empty canvas   -> pan the viewport
+        // Where the pointer is on the canvas now (the view may have moved since the last
+        // pointer motion, e.g. by panning).
+        let location = self.monitor.canvas.screen_to_canvas(self.pointer_screen);
+        if location != pointer.current_location() {
+            self.pointer_moved(location, time);
+        }
+        // While the screen is locked, the lock just gets the click.
+        let locked = self.lock.is_some();
+        // The template menu: a click on a slot chooses it, a click outside closes the menu.
+        // Only presses are taken, so a drag still running gets its release.
+        if self.monitor.layout_menu.is_some() && button_state == ButtonState::Pressed && !locked {
+            let screen = self.monitor.canvas.screen_size();
+            let on_screen = self.monitor.canvas.canvas_to_screen(location);
+            match layout::menu_hit(screen, on_screen) {
+                Some((t, s)) => self.choose_template(t, Some(s)),
+                None if !layout::menu_panel(screen).to_f64().contains(on_screen) => {
+                    self.monitor.layout_menu = None;
+                }
+                None => {}
+            }
+            let canvas = self.monitor.canvas.screen_to_canvas(on_screen);
+            self.pointer_moved(canvas, time);
+            return;
+        }
+        // Launchers and bars on top of everything just get the click.
+        let upper = self.upper_layers();
+        let on_layer = (self.layer_surface_under(location, upper)).is_some();
+        if button_state == ButtonState::Pressed && !pointer.is_grabbed() && !locked {
+            let windows_under = self.space.element_under(location).is_some();
+            self.click_layer(
+                location,
+                match on_layer || windows_under {
+                    true => upper,
+                    false => &[Layer::Bottom, Layer::Background],
+                },
+            );
+        }
+        // In the overview, a click on a window chooses it (and is not passed on).
+        let clicked = self.space.element_under(location).map(|(w, _)| w.clone());
+        let plain = !(self.config.mod_key()).held(&keyboard.modifier_state()) && button == BTN_LEFT;
+        if let Some(window) = (clicked.as_ref())
+            .filter(|_| self.monitor.overview.is_some() && plain && !on_layer && !locked)
+            .filter(|_| button_state == ButtonState::Pressed && !pointer.is_grabbed())
+        {
+            let on_screen = self.monitor.canvas.canvas_to_screen(location);
+            self.choose_in_overview(window);
+            self.pointer_moved(self.monitor.canvas.screen_to_canvas(on_screen), time);
+            return;
+        }
+        // A fullscreen window just gets the click, nothing on the canvas can be grabbed.
+        let fullscreen = self.monitor.fullscreen.is_some();
+        if button_state == ButtonState::Pressed
+            && !pointer.is_grabbed()
+            && !on_layer
+            && !fullscreen
+            && !locked
+        {
+            let mods = keyboard.modifier_state();
+            let alt = self.config.mod_key().held(&mods);
+            let bound = self.mouse_bind(Key::Button(button), &mods, clicked.is_none());
+            let start_data = GrabStartData {
+                focus: None,
+                button,
+                location,
+            };
+
+            // A window border (also a bit outside the window) is grabbed to resize it.
+            let borders = match !alt && button == BTN_LEFT {
+                true => self.borders_under(location),
+                false => Vec::new(),
+            };
+            if let Some((window, _)) = borders.first() {
+                self.focus_window(&window.clone());
+                let grab = DragGrab::resize(self, start_data, borders, mods.shift);
+                pointer.set_grab(self, grab, serial, Focus::Clear);
+            } else if let Some(window) = clicked {
+                self.focus_window(&window);
+                if bound == Some(Action::DragSelect) {
+                    self.toggle_selected(window);
+                } else if bound == Some(Action::DragMove) {
+                    let grab = DragGrab::move_window(self, start_data, window);
+                    pointer.set_grab(self, grab, serial, Focus::Clear);
+                } else if bound == Some(Action::DragResize) {
+                    // Anywhere in the window: the pulling direction decides which edges
+                    // move (see `choose_resize`), the nearest corner first.
+                    let geo = self.space.element_geometry(&window).unwrap();
+                    let near = |p: f64, start: i32, len: i32| p < (start + len / 2) as f64;
+                    let near = [
+                        near(location.x, geo.loc.x, geo.size.w),
+                        near(location.y, geo.loc.y, geo.size.h),
+                    ];
+                    let edge = |start: bool| if start { Edge::Start } else { Edge::End };
+                    let borders = [(true, true), (false, true), (true, false), (false, false)]
+                        .map(|(x, y)| (window.clone(), [edge(near[0] == x), edge(near[1] == y)]))
+                        .to_vec();
+                    let grab = DragGrab::resize(self, start_data, borders, mods.shift);
+                    pointer.set_grab(self, grab, serial, Focus::Clear);
+                }
+            } else {
+                self.space.elements().for_each(|w| {
+                    w.set_activated(false);
+                });
+                self.space.elements().for_each(|w| {
+                    w.toplevel().unwrap().send_pending_configure();
+                });
+                if self.active.take().is_some() {
+                    self.emit("window.focus", &[], None);
+                }
+                self.refocus();
+                if bound == Some(Action::DragSelect) {
+                    let grab = DragGrab::select(self, start_data);
+                    pointer.set_grab(self, grab, serial, Focus::Clear);
+                } else if bound == Some(Action::DragMove) {
+                    self.selected.clear();
+                    let grab = DragGrab::pan(self, start_data);
+                    pointer.set_grab(self, grab, serial, Focus::Clear);
+                }
+            }
+        }
+
+        let view = self.monitor.canvas.viewport_loc();
+        pointer.button(
+            self,
+            &ButtonEvent {
+                button,
+                state: button_state,
+                serial,
+                time,
+            },
+        );
+        pointer.frame(self);
+        // The view snapped when a pan ended: the canvas moved under the pointer.
+        if self.monitor.canvas.viewport_loc() != view {
+            let screen = self.pointer_screen;
+            self.pointer_moved(self.monitor.canvas.screen_to_canvas(screen), time);
         }
     }
 
