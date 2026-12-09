@@ -201,6 +201,13 @@ Pyros Auswahl: keine Titelleisten, Rahmen ums aktive Fenster, abgerundete Ecken 
    - später bei Bedarf: Eingabehilfen (text-input/input-method), Grafiktablett, Touch
 10. **Version 0.1**: Lua-Schnittstelle ab da stabil (nur ergänzen; Umbenennen oder Entfernen nur angekündigt), Installation (installiertes `infinitydesk` statt Build-Ordner), README für Fremde. Danach baut Pyro sein eigenes Setup in einem eigenen Repo darauf auf.
 
+**Externes Code-Review (9.12.2026):** keine gravierenden Fehler.
+- ✅ Fenster außerhalb der Ansicht malen nur etwa einmal pro Sekunde (`c4fdf9d`, siehe oben)
+- ✅ Ein Fenster, das sich beim Ziehen schließt, bleibt weg (`495afb6`; vorher setzte das Ziehen es wieder auf den Canvas)
+- Offen, klein: Speicherlimit für Lua-Skripte (mlua kann das begrenzen; ein Zeitlimit gibt es schon)
+- Offen, klein: veraltete Kommentare in `input.rs` („Provisional controls…“, „Alt+Shift“, obwohl Tasten und Mod einstellbar sind), deutscher Kommentar in `Cargo.toml`
+- Bewusst gelassen: `infinitydesk msg` wartet bis zu 1 s auf ein Programm, das die Antwort nicht abholt; `msg events` trennt eine zu langsame Leiste (dabei kann eine halbe Zeile ankommen). Betrifft nur fehlerhafte eigene Programme
+
 ## 7b. Eigenständige Sitzung (begonnen 17.11.2026)
 
 - ✅ Start ohne `WAYLAND_DISPLAY`/`DISPLAY` (z. B. auf einer Text-Konsole) = eigenständig, sonst genestet als Fenster. Eigenständig ist **Mod = Super**, auch für die Maus-Gesten (Mod+Ziehen, Mod+Mausrad).
