@@ -152,9 +152,19 @@ pub fn spawn(command: &str, state: &InfinityDesk) {
         Some(x) => cmd.env("DISPLAY", &x.name),
         None => cmd.env_remove("DISPLAY"),
     };
+    // Forked once more, the program is not our child: the system reaps it when it ends, so
+    // nothing here has to wait for it. (A shell's `&` would not do: it ignores Ctrl+C for it.)
+    // SAFETY: between fork and exec only fork and _exit run, both async-signal-safe.
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(&mut cmd, || match libc::fork() {
+            -1 => Err(std::io::Error::last_os_error()),
+            0 => Ok(()),
+            _ => libc::_exit(0),
+        });
+    }
     match cmd.spawn() {
-        // Reap the child when it exits, so it does not linger as a zombie.
-        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        // The child in between is gone already (spawn returns once the program runs).
+        Ok(mut child) => drop(child.wait()),
         Err(err) => tracing::warn!("Failed to spawn {command}: {err}"),
     }
 }

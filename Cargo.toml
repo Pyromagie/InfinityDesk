@@ -11,6 +11,8 @@ regex = "1"
 # Pointer images from the cursor theme (standalone, where nobody else draws the pointer).
 xcursor = "0.3"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# fork() for starting programs that are not our children (see main.rs `spawn`).
+libc = "0.2"
 
 # Pinned to one commit so the API does not change under us.
 [dependencies.smithay]

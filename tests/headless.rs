@@ -2320,6 +2320,27 @@ fn a_bar_held_when_the_lock_comes_loses_the_pointer() {
 }
 
 #[test]
+fn started_programs_leave_no_waiting_threads() {
+    let desk = Desk::start("");
+    let threads = || {
+        std::fs::read_dir(format!("/proc/{}/task", desk.child.id()))
+            .unwrap()
+            .count()
+    };
+    let before = threads();
+    let ran = desk.dir.join("ran");
+    desk.eval("for i = 1, 5 do desk.run(desk.spawn('sleep 3')) end");
+    // It may be stopped with Ctrl+C: it does not ignore SIGINT and SIGQUIT (bits 2 and 3).
+    let command = format!("grep SigIgn /proc/self/status > {}", ran.display());
+    desk.eval(&format!("desk.run(desk.spawn('{command}'))"));
+    std::thread::sleep(Duration::from_millis(300));
+    let ignored = std::fs::read_to_string(&ran).unwrap();
+    let ignored = u64::from_str_radix(ignored.split_whitespace().nth(1).unwrap(), 16).unwrap();
+    assert_eq!(ignored & 0b110, 0, "{ignored:x}");
+    assert_eq!(threads(), before);
+}
+
+#[test]
 fn menus_of_bars_stay_on_the_screen() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);
