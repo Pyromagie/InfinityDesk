@@ -2070,6 +2070,11 @@ fn the_program_with_the_keyboard_can_hand_on_the_focus() {
     let old = browser.token(true);
     browser.activate(0, old);
     assert_eq!(focused(), [r#""terminal""#]);
+    // Nor with a made-up serial.
+    browser.windows.enter = u32::MAX / 2;
+    let made_up = browser.token(true);
+    browser.activate(0, made_up);
+    assert_eq!(focused(), [r#""terminal""#]);
     let token = terminal.token(true);
     browser.activate(0, token);
     assert_eq!(focused(), [r#""browser""#]);

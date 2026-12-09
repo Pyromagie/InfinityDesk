@@ -132,7 +132,14 @@ impl XdgActivationHandler for InfinityDesk {
         };
         let keyboard = self.seat.get_keyboard().unwrap();
         let ours = Seat::from_resource(&seat).is_some_and(|s| s == self.seat);
-        ours && (keyboard.last_enter()).is_some_and(|enter| serial.is_no_older_than(&enter))
+        // The program asking has the keyboard itself (a made-up serial proves nothing).
+        let focused = keyboard
+            .current_focus()
+            .and_then(|s| s.client())
+            .map(|c| c.id());
+        let has_keyboard = focused.is_some() && focused == data.client_id;
+        ours && has_keyboard
+            && (keyboard.last_enter()).is_some_and(|enter| serial.is_no_older_than(&enter))
     }
 
     fn request_activation(
