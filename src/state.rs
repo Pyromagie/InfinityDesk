@@ -63,6 +63,7 @@ use smithay::{
         fractional_scale::FractionalScaleManagerState,
         idle_inhibit::IdleInhibitManagerState,
         idle_notify::IdleNotifierState,
+        keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
         output::OutputManagerState,
         security_context::SecurityContextState,
         selection::{
@@ -178,6 +179,8 @@ pub struct InfinityDesk {
     pub fractional_scale_state: FractionalScaleManagerState,
     /// Lets a program lock the screen.
     pub session_lock_state: SessionLockManagerState,
+    /// Programs asking for all keys.
+    pub shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
     /// Programs hand on the focus.
     pub activation_state: XdgActivationState,
     /// Tells programs when nobody is there.
@@ -219,6 +222,7 @@ impl InfinityDesk {
         );
         dh.create_global::<Self, ZwlrGammaControlManagerV1, _>(1, GammaData);
         let activation_state = XdgActivationState::new::<Self>(&dh);
+        let shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Self>(&dh);
         // Programs pick the pointer image by name, e.g. the hand over a link.
         CursorShapeManagerState::new::<Self>(&dh);
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
@@ -311,6 +315,7 @@ impl InfinityDesk {
             session_lock_state,
             idle_notifier,
             activation_state,
+            shortcuts_inhibit_state,
             dmabuf_state: DmabufState::new(),
             seat,
         }

@@ -154,6 +154,8 @@ cargo run --release -- -c firefox    # with a program inside
 - **Night light** with wlsunset, the Dux Shell and the like (wlr-gamma-control; standalone only)
 - **Focus requests** (xdg-activation): a program with the keyboard can hand it on, e.g. a terminal
   to the browser that opens a link; programs cannot steal the focus on their own
+- **All keys for one program** (keyboard-shortcuts-inhibit): a virtual machine or remote desktop
+  gets the shortcuts too while it has the keyboard; Mod + Escape takes them back, or gives them again
 - **Idle:** hypridle, swayidle and the like learn when nobody is there (ext-idle-notify), unless a
   video player in sight keeps the screen on (idle-inhibit). `desk.screens_off` switches the
   screens off until the next input:
@@ -233,6 +235,8 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 | Fullscreen on / off             | Mod + F                                            |
 | Switch to a text console        | Ctrl + Alt + F1 … F12 (standalone)                 |
 | Quit InfinityDesk               | Mod + Shift + E                                    |
+| Shortcuts back from a program   | Mod + Escape (it asked for all keys, e.g. a        |
+|                                 | virtual machine; again: it gets them back)         |
 
 While nested, Mod + Tab and Alt + Tab are the same keys, and the host compositor may keep some
 shortcuts for itself (niri keeps Alt + Tab and the three- and four-finger gestures). That is
@@ -310,7 +314,7 @@ desk.colors { background = "#1a1a1f", grid = "#474752", accent = "#59a6ff", bord
 -- Actions: desk.spawn("command line"), desk.close_window, desk.fullscreen, desk.layout_menu,
 -- desk.focus(dir), desk.swap(dir), desk.resize(dir), desk.pan(dir) with dir "left", "right",
 -- "up" or "down", desk.zoom_in, desk.zoom_out, desk.center, desk.overview, desk.recent_windows,
--- desk.screens_off, desk.quit
+-- desk.screens_off, desk.toggle_shortcuts_inhibit, desk.quit
 desk.bind("Mod+B", desk.spawn("firefox"))
 desk.bind("Mod+L", desk.focus("right"))
 desk.unbind("Mod+Tab")

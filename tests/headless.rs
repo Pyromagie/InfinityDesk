@@ -26,6 +26,12 @@ use wayland_client::{
         wl_seat, wl_shm, wl_shm_pool, wl_surface,
     },
 };
+use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
+    zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1 as ShortcutsManager,
+    zwp_keyboard_shortcuts_inhibitor_v1::{
+        self, ZwpKeyboardShortcutsInhibitorV1 as ShortcutsInhibitor,
+    },
+};
 use wayland_protocols::{
     ext::{
         data_control::v1::client::{
@@ -297,6 +303,9 @@ struct Windows {
     activation: Option<xdg_activation_v1::XdgActivationV1>,
     /// What it was handed to give the focus on.
     token: Option<String>,
+    shortcuts: Option<ShortcutsManager>,
+    /// Whether it has all keys now.
+    all_keys: bool,
     /// The keys pressed and let go here.
     keys: Vec<u32>,
     /// Like swaylock: what it heard about the lock it asked for last.
@@ -609,6 +618,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "ext_session_lock_manager_v1" => {
                     state.lock_manager = Some(registry.bind(name, 1, qh, ()));
                 }
+                "zwp_keyboard_shortcuts_inhibit_manager_v1" => {
+                    state.shortcuts = Some(registry.bind(name, 1, qh, ()));
+                }
                 "xdg_activation_v1" => state.activation = Some(registry.bind(name, 1, qh, ())),
                 "zwlr_gamma_control_manager_v1" => {
                     state.gamma = Some(registry.bind(name, 1, qh, ()));
@@ -738,6 +750,19 @@ impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for Windows {
         if let xdg_activation_token_v1::Event::Done { token } = event {
             state.token = Some(token);
         }
+    }
+}
+
+impl Dispatch<ShortcutsInhibitor, ()> for Windows {
+    fn event(
+        state: &mut Self,
+        _: &ShortcutsInhibitor,
+        event: zwp_keyboard_shortcuts_inhibitor_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        state.all_keys = matches!(event, zwp_keyboard_shortcuts_inhibitor_v1::Event::Active);
     }
 }
 
@@ -1020,6 +1045,7 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, usize> for 
 delegate_noop!(Windows: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(Windows: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
 delegate_noop!(Windows: ignore xdg_activation_v1::XdgActivationV1);
+delegate_noop!(Windows: ignore ShortcutsManager);
 delegate_noop!(Windows: ignore zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1);
 delegate_noop!(Windows: ignore zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1);
 delegate_noop!(Windows: ignore wp_security_context_manager_v1::WpSecurityContextManagerV1);
@@ -2078,4 +2104,39 @@ fn the_program_with_the_keyboard_can_hand_on_the_focus() {
     let token = terminal.token(true);
     browser.activate(0, token);
     assert_eq!(focused(), [r#""browser""#]);
+}
+
+#[test]
+fn a_program_can_have_all_keys_until_mod_escape() {
+    let desk = Desk::start("");
+    let mut vm = Client::connect(&desk);
+    vm.open("other", "Other");
+    vm.open("vm", "VM");
+    let w = &vm.windows;
+    let (surface, seat) = (&w.list[1].surface, w.seat.as_ref().unwrap());
+    let shortcuts = w.shortcuts.as_ref().unwrap();
+    shortcuts.inhibit_shortcuts(surface, seat, &vm.queue.handle(), ());
+    vm.sync();
+    assert!(vm.windows.all_keys);
+    let mod_q = |vm: &mut Client| {
+        desk.input("key 125 down; key 16 down; key 16 up; key 125 up");
+        vm.sync();
+    };
+    let windows = || desk.eval("return #desk.windows()");
+    vm.keys();
+    // It gets Mod+Q instead of being closed.
+    mod_q(&mut vm);
+    assert_eq!(vm.keys(), [125, 16, 16, 125]);
+    assert_eq!(windows(), ["2"]);
+    // Only while it has the keyboard.
+    desk.eval("desk.focus_window(find('other').id)");
+    mod_q(&mut vm);
+    assert_eq!(windows(), ["1"]);
+    // Mod+Escape takes the shortcuts back.
+    desk.eval("desk.focus_window(find('vm').id)");
+    desk.input("key 125 down; key 1 down; key 1 up; key 125 up");
+    vm.sync();
+    assert!(!vm.windows.all_keys);
+    mod_q(&mut vm);
+    assert_eq!(windows(), ["0"]);
 }

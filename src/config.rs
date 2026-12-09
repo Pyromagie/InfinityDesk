@@ -382,6 +382,7 @@ impl Default for Config {
                 // and comes first; standalone, Mod is Super.)
                 ("Alt+Tab".to_string(), Action::RecentWindows),
                 ("Mod+Shift+E".to_string(), Action::Quit),
+                ("Mod+Escape".to_string(), Action::ToggleShortcutsInhibit),
                 ("Mod+Minus".to_string(), Action::ZoomOut),
                 // "+" is its own key on some layouts (e.g. German), shares "=" on others.
                 ("Mod+Plus".to_string(), Action::ZoomIn),
@@ -509,6 +510,9 @@ pub enum Action {
     RecentWindows,
     /// Switches the screens off until the next input.
     ScreensOff,
+    /// Takes the shortcuts back from a program that asked for all keys (a virtual machine), or
+    /// gives them to it again. Works even while the program has them.
+    ToggleShortcutsInhibit,
     /// Ends InfinityDesk (and with it the session).
     Quit,
     /// Mouse button: drags the cluster under the pointer (held still first: pulls the window out),
@@ -544,7 +548,7 @@ impl Action {
 impl UserData for Action {}
 
 /// The actions that need no argument, by their Lua name.
-const SIMPLE_ACTIONS: [(&str, Action); 14] = [
+const SIMPLE_ACTIONS: [(&str, Action); 15] = [
     ("close_window", Action::CloseWindow),
     ("fullscreen", Action::Fullscreen),
     ("layout_menu", Action::LayoutMenu),
@@ -554,6 +558,7 @@ const SIMPLE_ACTIONS: [(&str, Action); 14] = [
     ("overview", Action::Overview),
     ("recent_windows", Action::RecentWindows),
     ("screens_off", Action::ScreensOff),
+    ("toggle_shortcuts_inhibit", Action::ToggleShortcutsInhibit),
     ("quit", Action::Quit),
     ("drag_move", Action::DragMove),
     ("drag_resize", Action::DragResize),

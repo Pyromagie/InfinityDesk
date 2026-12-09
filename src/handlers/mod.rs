@@ -34,6 +34,10 @@ use smithay::{
     wayland::{
         compositor::with_states,
         fractional_scale::{FractionalScaleHandler, with_fractional_scale},
+        keyboard_shortcuts_inhibit::{
+            KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState,
+            KeyboardShortcutsInhibitor, KeyboardShortcutsInhibitorSeat,
+        },
         output::OutputHandler,
         pointer_constraints::PointerConstraintsHandler,
         security_context::{
@@ -79,6 +83,26 @@ impl SeatHandler for InfinityDesk {
         let client = focused.and_then(|s| dh.get_client(s.id()).ok());
         set_data_device_focus(dh, seat, client.clone());
         set_primary_focus(dh, seat, client);
+    }
+}
+
+/// A program asks for all keys, also the shortcuts (a virtual machine, a remote desktop). It
+/// gets them while it has the keyboard; Mod+Escape takes them back (`toggle_shortcuts_inhibit`).
+impl KeyboardShortcutsInhibitHandler for InfinityDesk {
+    fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {
+        &mut self.shortcuts_inhibit_state
+    }
+
+    fn new_inhibitor(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
+        inhibitor.activate();
+    }
+}
+
+impl InfinityDesk {
+    /// The request for all keys of the program with the keyboard, if any.
+    pub fn shortcuts_inhibitor(&self) -> Option<KeyboardShortcutsInhibitor> {
+        let focus = self.seat.get_keyboard()?.current_focus()?;
+        self.seat.keyboard_shortcuts_inhibitor_for_surface(&focus)
     }
 }
 

@@ -60,6 +60,7 @@ impl InfinityDesk {
             InputEvent::Keyboard { event, .. } => {
                 let pressed = event.state() == KeyState::Pressed;
                 let keyboard = self.seat.get_keyboard().unwrap();
+                let inhibited = self.shortcuts_inhibitor().is_some_and(|i| i.is_active());
                 let action = keyboard.input(
                     self,
                     event.key_code(),
@@ -102,10 +103,14 @@ impl InfinityDesk {
                                 FilterResult::Intercept(KeyAction::Template(Some(digit)))
                             }
                             (true, _) => FilterResult::Intercept(KeyAction::Nothing),
-                            (false, Some(action)) => {
+                            // A program that asked for all keys gets them, except the one that
+                            // takes them back.
+                            (false, Some(action))
+                                if !inhibited || action == Action::ToggleShortcutsInhibit =>
+                            {
                                 FilterResult::Intercept(KeyAction::Bind(action))
                             }
-                            (false, None) => FilterResult::Forward,
+                            (false, _) => FilterResult::Forward,
                         }
                     },
                 );
@@ -430,6 +435,14 @@ impl InfinityDesk {
             }
             Action::LayoutMenu => self.toggle_layout_menu(focused),
             Action::ScreensOff => self.switch_screens_off(),
+            Action::ToggleShortcutsInhibit => {
+                if let Some(inhibitor) = self.shortcuts_inhibitor() {
+                    match inhibitor.is_active() {
+                        true => inhibitor.inactivate(),
+                        false => inhibitor.activate(),
+                    }
+                }
+            }
             Action::Quit => self.loop_signal.stop(),
             Action::Lua(f) => self.call_lua(&f, mlua::MultiValue::new(), "key binding"),
             // Moving around ends fullscreen first.
