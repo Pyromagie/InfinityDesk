@@ -205,6 +205,23 @@ Pyros Auswahl: keine Titelleisten, Rahmen ums aktive Fenster, abgerundete Ecken 
    - ✅ Grafiktablett (tablet-v2; 9.12.2026, ohne Bildschirm mit einem künstlichen Stift getestet): Programme, die Stifte verstehen (Krita, GIMP, GTK/Qt), bekommen den Stift mit Druck und Neigung und behalten ihn, solange die Spitze aufliegt (auch über andere Fenster hinweg). Für alle anderen ist der Stift die Maus: Spitze links, untere Stifttaste rechts, obere Mitte (wie sway). Der Zeiger folgt dem Stift; das Tablett deckt den Monitor ab, auf dem der Zeiger ist. InfinityDesk prüft jeden Druck mit der Spitze zuerst selbst (Ränder, Mod+Ziehen, Menüs, Übersicht); zieht es selbst, verliert das Programm den Stift. Sperre: das Programm verliert den Stift (wie die gehaltene Leiste, `a3b401f`). Smithays eigener Griff beim Aufsetzen sperrt sich bei rev 33323a9 selbst (gleiche Sperre zweimal in `TabletToolInnerHandle::set_grab`, seit `4d80d1c5`), InfinityDesk friert ein; deshalb ein eigener Standard-Griff ohne ihn, das Festhalten macht `pen_held`. Beim nächsten Smithay-Update prüfen, ob es behoben ist. Nicht gebaut: Tasten am Tablett selbst (Pads; Smithay kann sie nicht), eigene Zeigerbilder für den Stift, Tablett auf einen Bereich oder Monitor festlegen (bei Bedarf in `desk.input`). **Eigenständig ungetestet** (kein Tablett hier)
    - ✅ Touchscreen (wl_touch; 9.12.2026, ohne Bildschirm mit einem künstlichen Touchscreen getestet): ein Finger bleibt bei dem, was er zuerst berührt hat, bis er sich hebt. Programme bekommen alle Finger (für eigene Gesten wie Zoomen im Browser); ein Finger auf einem Fenster oder einer Leiste aktiviert es wie ein Klick. Ein Finger auf der leeren Fläche schwenkt die Ansicht (wie Ziehen mit der Maus, rastet beim Loslassen ein); Hintergrund und Desktop-Widgets bekommen keine Finger. In der Übersicht und im Vorlagen-Menü wählt Antippen. Der Touchscreen deckt den Monitor ab, auf dem der Zeiger ist. Sperre: alle Finger werden den Programmen weggenommen (cancel). Smithay bricht nur Finger ab, die seit dem letzten Abschluss (frame) ein Ereignis hatten; deshalb merkt sich InfinityDesk die Finger auf Programmen (`fingers`) und schickt jedem vor dem Abbruch eine Bewegung an Ort und Stelle. Nicht gebaut: Zwei-Finger-Zoom und -Schwenken auf der leeren Fläche, Mod + Finger zum Verschieben, Touchscreen fest einem Monitor zuordnen oder gedreht (bei Bedarf). **Eigenständig ungetestet** (kein Touchscreen hier)
 10. **Version 0.1**: Lua-Schnittstelle ab da stabil (nur ergänzen; Umbenennen oder Entfernen nur angekündigt), Installation (installiertes `infinitydesk` statt Build-Ordner), README für Fremde. Danach baut Pyro sein eigenes Setup in einem eigenen Repo darauf auf.
+    Pyros Entscheidungen (9.12.2026):
+    - ✅ Fensterfunktionen vor dem Einfrieren einheitlich benannt (`05b34c8`): `desk.window_focus(id)`, `desk.window_close(id)`, `desk.window_move(id, x, y)` (wie die Ereignisse `window.focus` …)
+    - Erscheint erst **nach Pyros Test der eigenständigen Sitzung** (Liste unten); gefundene Fehler werden vorher behoben
+    - README für Fremde mit 2–3 Bildern, die Claude im unsichtbaren KWin aufnimmt (Ordner `docs/`)
+    - Veröffentlichung als Git-Tag `v0.1.0` und GitHub-Release mit kurzen Notizen (was geht, was ungetestet ist, Stabilitätsversprechen); Pyro pusht und klickt selbst
+    - Installation gibt es schon (`install.sh`, Session-Eintrag, Portale)
+
+    **Testliste für Pyro (eigenständig, über den Login-Bildschirm):**
+    - [ ] Start, Mod+Enter, tippen, Fenster ziehen/andocken, Mod+Shift+E; Log `~/.local/state/infinitydesk.log` ohne Fehler
+    - [ ] Log zeigt `Explicit sync: on`; ein Spiel, Chrome/VS Code/Discord und ein X11-Programm flackern nicht
+    - [ ] Video in mpv läuft flüssig
+    - [ ] Strg+Alt+F3 und zurück, dann Mod+Enter und tippen: klemmt keine Taste (Strg/Alt)?
+    - [ ] Sperre (swaylock o. ä.) sperrt und entsperrt; Bildschirm aus (`desk.screens_off` oder Leerlauf) und wieder an
+    - [ ] Zweiter Monitor anstecken und abziehen (falls vorhanden), `desk.output` mit Auflösung/Bildrate
+    - [ ] wlsunset (Nachtlicht), wlopm (Monitor aus/an), wlr-randr (Auflösung wechseln)
+    - [ ] Spiel mit Mausfang (Maus bleibt im Fenster), `grim -c` (Zeiger im Bild), Bildschirm teilen in Firefox oder OBS
+    - [ ] Grafiktablett / Touchscreen, nur falls vorhanden
 
 **Externes Code-Review (9.12.2026):** keine gravierenden Fehler.
 - ✅ Fenster außerhalb der Ansicht malen nur etwa einmal pro Sekunde (`c4fdf9d`, siehe oben)
