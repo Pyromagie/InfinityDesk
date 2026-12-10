@@ -26,7 +26,7 @@ use smithay::{
 use crate::{
     InfinityDesk,
     monitor::{FALLBACK_FRAME, FALLBACK_REFRESH},
-    render::{Scene, bar_elements, desk_elements, lock_elements},
+    render::{Scene, bar_elements, desk_elements, dnd_icon_elements, lock_elements},
     screencopy::make_copies,
 };
 
@@ -123,7 +123,10 @@ pub fn init_winit(
                         if state.lock.is_some() {
                             elements = lock_elements(renderer, &output, state.lock_surface());
                         } else {
-                            elements = bar_elements(&mut bar_buffers, &bars, scale);
+                            let icon = state.dnd_icon.as_ref();
+                            let pointer = state.pointer_screen;
+                            elements = dnd_icon_elements(renderer, icon, pointer, scale);
+                            elements.extend(bar_elements(&mut bar_buffers, &bars, scale));
                             elements.extend(desk_elements(
                                 renderer,
                                 &output,

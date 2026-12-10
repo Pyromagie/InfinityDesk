@@ -154,6 +154,8 @@ pub struct InfinityDesk {
     pub pointer_under: Option<(WlSurface, Point<f64, Logical>)>,
     /// Keys held whose press was a shortcut: their release does not go to the program either.
     pub suppressed_keys: Vec<smithay::input::keyboard::Keycode>,
+    /// What a program drags along (see `render::dnd_icon_elements`).
+    pub dnd_icon: Option<(WlSurface, Point<i32, Logical>)>,
     /// A bar or the lock a button was pressed on, with where it is on the screen: it keeps the
     /// pointer while the button is held (see `pointer_moved`).
     pub held_unzoomed: Option<(WlSurface, Point<f64, Logical>)>,
@@ -356,6 +358,7 @@ impl InfinityDesk {
             pointer_screen: (0.0, 0.0).into(),
             pointer_under: None,
             suppressed_keys: Vec::new(),
+            dnd_icon: None,
             held_unzoomed: None,
             pen_held: None,
             touch_pan: None,

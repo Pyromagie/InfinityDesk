@@ -28,7 +28,7 @@ use smithay::{
     },
     input::{
         Seat, SeatHandler, SeatState,
-        dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
+        dnd::{DnDGrab, DndGrabHandler, DndTarget, GrabType, Source},
         keyboard::{KeyboardSource, KeymapFile},
         pointer::{CursorImageStatus, Focus, PointerHandle},
         tablet::TabletSeatHandler,
@@ -302,7 +302,21 @@ impl wlr_data_control::DataControlHandler for InfinityDesk {
     }
 }
 
-impl DndGrabHandler for InfinityDesk {}
+impl DndGrabHandler for InfinityDesk {
+    fn dropped(
+        &mut self,
+        _target: Option<DndTarget<'_, Self>>,
+        _validated: bool,
+        _seat: Seat<Self>,
+        _location: Point<f64, Logical>,
+    ) {
+        self.dnd_icon = None;
+    }
+
+    fn cancelled(&mut self, _seat: Seat<Self>, _location: Point<f64, Logical>) {
+        self.dnd_icon = None;
+    }
+}
 
 /// A file dialog of a portal names the window it belongs to: it opens as that window's dialog.
 impl XdgForeignHandler for InfinityDesk {
@@ -392,13 +406,14 @@ impl WaylandDndGrabHandler for InfinityDesk {
     fn dnd_requested<S: Source>(
         &mut self,
         source: S,
-        _icon: Option<WlSurface>,
+        icon: Option<WlSurface>,
         seat: Seat<Self>,
         serial: Serial,
         type_: GrabType,
     ) {
         match type_ {
             GrabType::Pointer => {
+                self.dnd_icon = icon.map(|surface| (surface, Point::default()));
                 let ptr = seat.get_pointer().unwrap();
                 let start_data = ptr.grab_start_data().unwrap();
                 let grab = DnDGrab::new_pointer(&self.display_handle, start_data, source, seat);

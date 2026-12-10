@@ -7,8 +7,8 @@ use smithay::{
     wayland::{
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, add_blocker,
-            add_pre_commit_hook, get_parent, is_sync_subsurface, with_states,
+            CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes,
+            add_blocker, add_pre_commit_hook, get_parent, is_sync_subsurface, with_states,
         },
         drm_syncobj::DrmSyncobjCachedState,
         shm::{ShmHandler, ShmState},
@@ -80,6 +80,16 @@ impl CompositorHandler for InfinityDesk {
                 window.on_commit();
                 self.place_resized(&window, false);
             }
+        }
+
+        // The dragged picture moves along with what the program says.
+        if let Some((icon, offset)) = &mut self.dnd_icon
+            && icon == surface
+        {
+            *offset += with_states(icon, |states| {
+                let mut attributes = states.cached_state.get::<SurfaceAttributes>();
+                attributes.current().buffer_delta.take().unwrap_or_default()
+            });
         }
 
         self.handle_xdg_commit(surface);

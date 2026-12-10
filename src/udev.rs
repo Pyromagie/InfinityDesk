@@ -50,7 +50,7 @@ use crate::{
     config::{Config, OutputMode, OutputSettings},
     cursor::Cursors,
     monitor::FALLBACK_REFRESH,
-    render::{Scene, bar_elements, desk_elements, lock_elements},
+    render::{Scene, bar_elements, desk_elements, dnd_icon_elements, lock_elements},
     screencopy::make_copies,
 };
 
@@ -645,6 +645,11 @@ impl InfinityDesk {
             None => Vec::new(),
         };
         let cursor = elements.len();
+        if let Some(pointer) = pointer.filter(|_| !locked) {
+            let icon = self.dnd_icon.as_ref();
+            let scale = output.current_scale().fractional_scale();
+            elements.extend(dnd_icon_elements(&mut udev.renderer, icon, pointer, scale));
+        }
         let scale = output.current_scale().fractional_scale();
         if locked {
             elements.extend(lock_elements(&mut udev.renderer, output, lock_surface));

@@ -22,7 +22,8 @@ use smithay::{
     output::Output,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{
-        Buffer, Logical, Physical, Point, Rectangle, Scale, Transform, user_data::UserDataMap,
+        Buffer, IsAlive, Logical, Physical, Point, Rectangle, Scale, Transform,
+        user_data::UserDataMap,
     },
     wayland::shell::wlr_layer::Layer,
 };
@@ -451,6 +452,23 @@ fn layer_elements(
             l.render_elements(renderer, loc, Scale::from(scale), 1.0)
         })
         .collect()
+}
+
+/// What a program drags (a file, a tab) next to the pointer at `pointer` (screen coordinates),
+/// unzoomed. `icon`: its surface and where it is from the pointer.
+pub fn dnd_icon_elements(
+    renderer: &mut GlesRenderer,
+    icon: Option<&(WlSurface, Point<i32, Logical>)>,
+    pointer: Point<f64, Logical>,
+    scale: f64,
+) -> Vec<DeskElement> {
+    let Some((surface, offset)) = icon.filter(|(s, _)| s.alive()) else {
+        return Vec::new();
+    };
+    let loc = (pointer + offset.to_f64())
+        .to_physical(scale)
+        .to_i32_round();
+    render_elements_from_surface_tree(renderer, surface, loc, scale, 1.0, Kind::Unspecified)
 }
 
 /// While the screen is locked: only the lock.
