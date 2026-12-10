@@ -392,6 +392,10 @@ impl InfinityDesk {
         }
         if let Some(i) = self.monitor.list.iter().position(shows) {
             self.focus_monitor(i);
+            // Refused (something is being dragged): the fullscreen window here stays too.
+            if self.monitor.current != i {
+                return;
+            }
             let covered = |f: &Fullscreen| self.target_rect(&f.window) != Some(rect);
             if self.monitor.fullscreen.as_ref().is_some_and(covered) {
                 self.end_fullscreen();
