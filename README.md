@@ -389,7 +389,8 @@ desk.spawn_at_startup("waybar")
 -- Environment variables for every program started from InfinityDesk
 desk.env { QT_QPA_PLATFORM = "wayland", MOZ_ENABLE_WAYLAND = "1" }
 
--- Pointer theme and size (also passed to programs as XCURSOR_THEME / XCURSOR_SIZE)
+-- Pointer theme and size (also passed to programs as XCURSOR_THEME / XCURSOR_SIZE).
+-- Unset: XCURSOR_THEME / XCURSOR_SIZE, else the GNOME/GTK desktop settings.
 desk.cursor { theme = "Adwaita", size = 24 }
 
 -- Window rules: for windows whose app id and/or title match (regular expressions, searched like
@@ -511,7 +512,8 @@ becomes InfinityDesk: should it crash, the console logs out instead of showing a
 logged in, which would get past the screen lock (the login screen and the session script do
 this already). It uses the first graphics card with a monitor connected
 (`INFINITYDESK_DRM_DEVICE=/dev/dri/cardN` picks one) and all monitors on it. The pointer image comes
-from `desk.cursor` in the config, else from `XCURSOR_THEME` and `XCURSOR_SIZE`.
+from `desk.cursor` in the config, else from `XCURSOR_THEME` and `XCURSOR_SIZE`, else from the
+desktop settings GTK programs use (`gsettings get org.gnome.desktop.interface cursor-theme`).
 
 ## Code overview
 

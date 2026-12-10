@@ -124,9 +124,10 @@ fn import_environment(state: &InfinityDesk) {
         "WAYLAND_DISPLAY",
         "XDG_CURRENT_DESKTOP",
         "XDG_SESSION_TYPE",
+        "XCURSOR_THEME",
         "XCURSOR_SIZE",
     ])
-    .env("XCURSOR_SIZE", cursor_size(state))
+    .envs(cursor_env(state))
     .env("WAYLAND_DISPLAY", &state.socket_name)
     .env("XDG_CURRENT_DESKTOP", desktop)
     .env("XDG_SESSION_TYPE", "wayland");
@@ -139,12 +140,12 @@ fn import_environment(state: &InfinityDesk) {
     }
 }
 
-/// The pointer size InfinityDesk draws. Programs get it too: without it, some guess their own
-/// (Steam's pointer was twice as large).
-fn cursor_size(state: &InfinityDesk) -> String {
-    (state.config.cursor_size.map(|size| size.to_string()))
-        .or_else(|| std::env::var("XCURSOR_SIZE").ok())
-        .unwrap_or_else(|| cursor::DEFAULT_SIZE.to_string())
+/// The pointer theme and size InfinityDesk draws. Programs get them too: without them, some
+/// guess their own (Steam's pointer was twice as large, others had another theme).
+fn cursor_env(state: &InfinityDesk) -> [(&'static str, String); 2] {
+    let config = &state.config;
+    let (theme, size) = cursor::theme_and_size(config.cursor_theme.as_deref(), config.cursor_size);
+    [("XCURSOR_THEME", theme), ("XCURSOR_SIZE", size.to_string())]
 }
 
 /// Starts a program inside InfinityDesk: it connects to our socket, not to the host compositor.
@@ -153,7 +154,7 @@ fn cursor_size(state: &InfinityDesk) -> String {
 pub fn spawn(command: &str, state: &InfinityDesk) {
     let mut cmd = std::process::Command::new("sh");
     cmd.args(["-c", command])
-        .env("XCURSOR_SIZE", cursor_size(state))
+        .envs(cursor_env(state))
         .envs(state.config.env.iter().map(|(name, value)| (name, value)))
         .env("WAYLAND_DISPLAY", &state.socket_name);
     match ipc::socket_path(&state.socket_name) {

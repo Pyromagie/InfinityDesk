@@ -163,6 +163,9 @@ impl Desk {
             .env_remove("DISPLAY")
             .env_remove("INFINITYDESK_SOCKET")
             .env_remove("XCURSOR_SIZE")
+            .env_remove("XCURSOR_THEME")
+            // Not the user's own desktop settings (see `cursor::theme_and_size`).
+            .env("GSETTINGS_BACKEND", "memory")
             .stdout(Stdio::null())
             .stderr(File::create(dir.join("log")).unwrap())
             .spawn()
@@ -2057,21 +2060,21 @@ fn holding_a_window_the_wheel_zooms_and_pressed_moves_the_view() {
 }
 
 #[test]
-fn programs_get_the_pointer_size() {
+fn programs_get_the_pointer_theme_and_size() {
+    // Nothing set: a theme all the same (the desktop's or "default").
     let desk = Desk::start("");
-    let file = desk.dir.join("size");
-    let spawn = format!(
-        "desk.run(desk.spawn('echo $XCURSOR_SIZE > {}'))",
-        file.display()
-    );
-    desk.eval(&spawn);
-    let size = (0..100).find_map(|_| {
+    let file = desk.dir.join("cursor");
+    let echo = format!("echo $XCURSOR_THEME $XCURSOR_SIZE > {}", file.display());
+    desk.eval(&format!("desk.run(desk.spawn('{echo}'))"));
+    let cursor = (0..100).find_map(|_| {
         std::thread::sleep(Duration::from_millis(20));
         std::fs::read_to_string(&file)
             .ok()
             .filter(|s| s.ends_with('\n'))
     });
-    assert_eq!(size.as_deref(), Some("24\n"));
+    let cursor = cursor.unwrap();
+    let (theme, size) = cursor.trim().split_once(' ').unwrap();
+    assert!(!theme.is_empty() && size == "24", "{cursor:?}");
 }
 
 #[test]

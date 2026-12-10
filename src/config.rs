@@ -107,7 +107,7 @@ pub struct Config {
     pub startup: Vec<String>,
     /// Environment variables for every program started from InfinityDesk.
     pub env: Vec<(String, String)>,
-    /// Pointer theme and size; `None`: `XCURSOR_THEME` / `XCURSOR_SIZE`, else the defaults.
+    /// Pointer theme and size; `None`: see `cursor::theme_and_size`.
     pub cursor_theme: Option<String>,
     pub cursor_size: Option<u32>,
     pub window_rules: Vec<WindowRule>,

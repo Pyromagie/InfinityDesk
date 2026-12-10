@@ -3,7 +3,7 @@
 //! the app under the pointer asks for: a named image from the cursor theme, an image the app
 //! draws itself, or none.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, process::Command, sync::OnceLock};
 
 use smithay::{
     backend::{
@@ -24,8 +24,37 @@ use smithay::{
 
 use crate::render::DeskElement;
 
-/// Cursor size when `XCURSOR_SIZE` is not set.
-pub const DEFAULT_SIZE: u32 = 24;
+/// Cursor size when nothing else says.
+const DEFAULT_SIZE: u32 = 24;
+
+/// The pointer theme and size: from the config, else `XCURSOR_THEME` / `XCURSOR_SIZE`, else the
+/// desktop settings GTK programs draw their own pointer with. Programs started inside get the
+/// same, so the pointer looks alike everywhere.
+pub fn theme_and_size(theme: Option<&str>, size: Option<u32>) -> (String, u32) {
+    static SYSTEM: OnceLock<(Option<String>, Option<u32>)> = OnceLock::new();
+    let (system_theme, system_size) = SYSTEM.get_or_init(|| {
+        let gnome = |key| {
+            let out = (Command::new("gsettings"))
+                .args(["get", "org.gnome.desktop.interface", key])
+                .output()
+                .ok()?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            let value = text.trim().trim_matches('\'');
+            (out.status.success() && !value.is_empty()).then(|| value.to_string())
+        };
+        let env = |name| std::env::var(name).ok().filter(|v: &String| !v.is_empty());
+        let theme = env("XCURSOR_THEME").or_else(|| gnome("cursor-theme"));
+        let size = (env("XCURSOR_SIZE").or_else(|| gnome("cursor-size")))
+            .and_then(|s| s.parse().ok())
+            .filter(|&s| s > 0);
+        (theme, size)
+    });
+    let theme = theme.map(String::from).or_else(|| system_theme.clone());
+    (
+        theme.unwrap_or_else(|| "default".into()),
+        size.or(*system_size).unwrap_or(DEFAULT_SIZE),
+    )
+}
 
 /// A picture, its hotspot (the point that clicks) and its size, in the screen's pixels.
 type Image = (
@@ -47,14 +76,11 @@ pub struct Cursors {
 
 impl Cursors {
     pub fn load(theme: Option<&str>, size: Option<u32>, scale: f64) -> Self {
-        let name = (theme.map(String::from))
-            .or_else(|| std::env::var("XCURSOR_THEME").ok())
-            .unwrap_or_else(|| "default".into());
-        let size = size.or_else(|| std::env::var("XCURSOR_SIZE").ok()?.parse().ok());
-        tracing::info!("Cursor theme {name:?}");
+        let (name, size) = theme_and_size(theme, size);
+        tracing::info!("Cursor theme {name:?}, size {size}");
         Self {
             theme: xcursor::CursorTheme::load(&name),
-            size: size.unwrap_or(DEFAULT_SIZE),
+            size,
             scale,
             images: HashMap::new(),
         }
