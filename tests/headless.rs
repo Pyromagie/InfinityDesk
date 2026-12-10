@@ -1751,6 +1751,19 @@ fn shortcuts_work_with_a_non_latin_layout() {
 }
 
 #[test]
+fn a_shortcut_key_does_not_reach_the_program_at_all() {
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    desk.input(&format!(
+        "key {MOD} down; key 105 down; key 105 up; key {MOD} up; key 30 down; key 30 up"
+    ));
+    client.sync();
+    // Mod itself and the next key, but neither press nor release of Left.
+    assert_eq!(client.windows.keys, [MOD, MOD, 30, 30]);
+}
+
+#[test]
 fn a_script_stuck_in_a_loop_is_stopped() {
     let desk = Desk::start("");
     let (ok, _, err) = desk.msg(&["eval", "while true do end"]);

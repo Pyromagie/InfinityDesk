@@ -255,6 +255,11 @@ impl InfinityDesk {
                 }
                 let locked = state.lock.is_some();
                 if !pressed {
+                    // A shortcut's press did not reach the program, so its release does not.
+                    if let Some(i) = state.suppressed_keys.iter().position(|k| *k == key) {
+                        state.suppressed_keys.swap_remove(i);
+                        return FilterResult::Intercept(KeyAction::Nothing);
+                    }
                     return match locked {
                         true => FilterResult::Intercept(KeyAction::ToLock),
                         false => FilterResult::Forward,
@@ -276,7 +281,7 @@ impl InfinityDesk {
                 if locked {
                     return FilterResult::Intercept(KeyAction::ToLock);
                 }
-                match (state.monitor.layout_menu.is_some(), bound) {
+                let result = match (state.monitor.layout_menu.is_some(), bound) {
                     // The template menu takes all keys while it is open; its own shortcut
                     // closes it again.
                     (true, Some(Action::LayoutMenu)) => {
@@ -297,7 +302,11 @@ impl InfinityDesk {
                         FilterResult::Intercept(KeyAction::Bind(action))
                     }
                     (false, _) => FilterResult::Forward,
+                };
+                if let FilterResult::Intercept(_) = result {
+                    state.suppressed_keys.push(key);
                 }
+                result
             },
         );
         match action {
