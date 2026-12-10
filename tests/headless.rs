@@ -162,6 +162,7 @@ impl Desk {
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("DISPLAY")
             .env_remove("INFINITYDESK_SOCKET")
+            .env_remove("XCURSOR_SIZE")
             .stdout(Stdio::null())
             .stderr(File::create(dir.join("log")).unwrap())
             .spawn()
@@ -2053,6 +2054,24 @@ fn holding_a_window_the_wheel_zooms_and_pressed_moves_the_view() {
     desk.input(&format!("move 100 0; button left up; key {MOD} up"));
     let moved = desk.rect("one")[0] - one[0];
     assert!((moved - (100.0 / z) as i64).abs() <= 1, "{moved}");
+}
+
+#[test]
+fn programs_get_the_pointer_size() {
+    let desk = Desk::start("");
+    let file = desk.dir.join("size");
+    let spawn = format!(
+        "desk.run(desk.spawn('echo $XCURSOR_SIZE > {}'))",
+        file.display()
+    );
+    desk.eval(&spawn);
+    let size = (0..100).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::read_to_string(&file)
+            .ok()
+            .filter(|s| s.ends_with('\n'))
+    });
+    assert_eq!(size.as_deref(), Some("24\n"));
 }
 
 #[test]

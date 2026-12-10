@@ -25,7 +25,7 @@ use smithay::{
 use crate::render::DeskElement;
 
 /// Cursor size when `XCURSOR_SIZE` is not set.
-const DEFAULT_SIZE: u32 = 24;
+pub const DEFAULT_SIZE: u32 = 24;
 
 /// A picture, its hotspot (the point that clicks) and its size, in the screen's pixels.
 type Image = (
