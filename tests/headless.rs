@@ -1835,6 +1835,14 @@ fn a_window_hidden_by_its_program_is_gone_until_it_shows_again() {
     client.sync();
     assert_eq!(desk.eval(listed), [r#""one two ""#]);
     assert!(client.has_keyboard(1));
+    // Both hide: the keyboard is with none of them.
+    for i in [1, 0] {
+        client.windows.list[i].surface.attach(None, 0, 0);
+        client.windows.list[i].surface.commit();
+        client.sync();
+    }
+    assert_eq!(desk.eval(listed), [r#""""#]);
+    assert!(!client.has_keyboard(0) && !client.has_keyboard(1));
 }
 
 #[test]

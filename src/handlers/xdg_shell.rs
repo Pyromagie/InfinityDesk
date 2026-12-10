@@ -269,6 +269,7 @@ impl InfinityDesk {
                 (None, Some(before)) => self.go_to_window(&before),
                 (None, None) => {
                     self.active = None;
+                    self.refocus();
                     self.emit("window.focus", &[], None);
                 }
             }
