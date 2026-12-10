@@ -520,13 +520,19 @@ pub fn desk_elements(
     let viewport = canvas.viewport().to_i32_round();
     let scale = output.current_scale().fractional_scale();
     let zoom = canvas.zoom();
+    // A window just off the screen still shows its frame (screen pixels wide).
+    let border = (config.border as f64 / zoom).ceil() as i32;
+    let seen = Rectangle::new(
+        viewport.loc - Point::from((border, border)),
+        viewport.size + (2 * border, 2 * border).into(),
+    );
     let windows = (space.elements().rev()).filter_map(|w| {
         let offset = (offsets.iter().find(|(o, _)| o == w))
             .map(|(_, p)| *p)
             .unwrap_or_default();
         let bbox = space.element_bbox(w)?;
         let loc = space.element_location(w)? - w.geometry().loc + offset - viewport.loc;
-        (viewport.overlaps(Rectangle::new(bbox.loc + offset, bbox.size))).then_some((w, loc))
+        (seen.overlaps(Rectangle::new(bbox.loc + offset, bbox.size))).then_some((w, loc))
     });
     for (w, loc) in windows {
         let zoomed = |e| RescaleRenderElement::from_element(e, (0, 0).into(), zoom);
