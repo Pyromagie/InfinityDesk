@@ -2447,6 +2447,11 @@ fn keys_focus_the_next_window_and_alt_tab_goes_back() {
     // Alt (56) + Tab (15).
     desk.input("key 56 down; key 15 down; key 15 up; key 56 up");
     assert_eq!(focused(), [r#""two""#]);
+    // Alt+Tab goes to one, but a click chooses two (on the right): Alt+Tab then goes to one.
+    desk.input("key 56 down; key 15 down; key 15 up; move 300 0; button left down; button left up; key 56 up");
+    assert_eq!(focused(), [r#""two""#]);
+    desk.input("key 56 down; key 15 down; key 15 up; key 56 up");
+    assert_eq!(focused(), [r#""one""#]);
 }
 
 #[test]

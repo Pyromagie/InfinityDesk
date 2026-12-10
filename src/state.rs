@@ -751,7 +751,11 @@ impl InfinityDesk {
             self.urgent.remove(i);
             self.emit("window.urgent", &[window], Some(false));
         }
-        // While switching with Alt+Tab, the order is kept until the choice is made.
+        // While switching with Alt+Tab, the order is kept until the choice is made. Another
+        // window chosen meanwhile (a click) is the choice.
+        if (self.switching).is_some_and(|i| self.recent.get(i) != Some(window)) {
+            self.switching = None;
+        }
         if self.switching.is_none() {
             self.recent.retain(|w| w != window);
             self.recent.insert(0, window.clone());
