@@ -31,6 +31,9 @@ impl InfinityDesk {
         for text in events.split(';') {
             match text.trim().split_once(' ') {
                 Some(("plug", name)) => {
+                    if self.monitor.outputs().any(|o| o.name() == name) {
+                        return Err(format!("{name} is plugged in already"));
+                    }
                     crate::headless::add_output(self, name.to_string());
                     continue;
                 }
@@ -50,7 +53,9 @@ impl InfinityDesk {
 
 fn parse(text: &str) -> Option<InputEvent<TestInput>> {
     let words: Vec<&str> = text.split_whitespace().collect();
-    let point = |x: &str, y: &str| Some(Point::from((x.parse().ok()?, y.parse().ok()?)));
+    // Real numbers only: NaN or infinity would stay in the pointer's place.
+    let number = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
+    let point = |x: &str, y: &str| Some(Point::from((number(x)?, number(y)?)));
     let down = |word: &str| match word {
         "down" => Some(true),
         "up" => Some(false),
@@ -76,7 +81,8 @@ fn parse(text: &str) -> Option<InputEvent<TestInput>> {
         },
         ["key", code, state] => InputEvent::Keyboard {
             event: Key {
-                code: code.parse().ok()?,
+                // Key codes are 16 bits (xkb adds 8 to them).
+                code: code.parse::<u16>().ok()?.into(),
                 down: down(state)?,
             },
         },

@@ -1906,6 +1906,22 @@ fn a_window_hidden_while_dragged_stays_gone() {
 }
 
 #[test]
+fn nonsense_test_input_is_refused() {
+    let desk = Desk::start("");
+    for input in [
+        "move NaN 0",
+        "move inf 0",
+        "key 4294967295 down",
+        "plug headless",
+    ] {
+        let (ok, _, err) = desk.msg(&["input", input]);
+        assert!(!ok, "{input}: {err}");
+    }
+    assert_eq!(desk.numbers("return #desk.outputs()"), [1]);
+    desk.input("move 10 0");
+}
+
+#[test]
 fn quitting_by_key_takes_a_second_press() {
     let mut desk = Desk::start("");
     let quit =
