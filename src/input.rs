@@ -265,6 +265,9 @@ impl InfinityDesk {
                         false => FilterResult::Forward,
                     };
                 }
+                // Pressed anew: a release that never came (another console meanwhile) is
+                // forgotten.
+                state.suppressed_keys.retain(|k| *k != key);
                 let sym = keysym.modified_sym();
                 // With a non-Latin layout (Russian, Greek) the Latin key of another layout
                 // counts, so "Mod+Q" stays the Q key (as in niri).
