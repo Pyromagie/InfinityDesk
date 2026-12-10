@@ -34,6 +34,9 @@ mod xwayland;
 use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
 pub use state::InfinityDesk;
 
+/// How long after the start a config error waits to be shown (see `script::notify_config_error`).
+const STARTUP_NOTICE_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `infinitydesk msg ...`: a command to the running InfinityDesk (see `ipc.rs`).
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -90,6 +93,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         spawn(command, &state);
     }
     state.emit("desk.start", &[], None);
+    // A broken config: the notification service (started above, perhaps by a shell) gets a
+    // moment to be there.
+    if let Some(err) = state.config.error.take()
+        && !state.headless
+    {
+        script::notify_config_error(err, STARTUP_NOTICE_DELAY);
+    }
 
     // Between two turns of the loop, scripts get what happened, and programs what was sent to them.
     event_loop.run(None, &mut state, |state| {

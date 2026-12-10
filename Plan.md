@@ -234,12 +234,12 @@ Pyros Auswahl: keine Titelleisten, Rahmen ums aktive Fenster, abgerundete Ecken 
 Pyro (10.12.2026): aufschreiben, noch nicht beheben. Reihenfolge zum Abarbeiten: 1, 4, 2, 3, dann der Rest.
 
 Echte Fehler
-1. Tastenkürzel gehen bei nicht-lateinischer Belegung nicht (bestätigt mit `us,ru`: Mod+Q schließt in Russisch nichts). InfinityDesk vergleicht das Zeichen der aktuellen Belegung statt der lateinischen Taste. Behebung wie niri: `raw_latin_sym_or_raw_current_sym` in `input.rs` `key()`.
-2. Ein Fenster, das sich versteckt statt sich zu schließen (z. B. ins Tray), bleibt als unsichtbarer „Geist“ (bestätigt): 0×0, ohne Namen, im Cluster, behält Tastatur-Fokus und `active`, steht in der Fensterliste. Taucht es wieder auf, bekommt es eine neue Größe statt der alten. Behebung wie niri: ohne Puffer aus Canvas und Cluster nehmen (wie beim Schließen, aber das Fenster bleibt), wieder als „noch nicht platziert“ führen.
-3. Beim Ziehen und Ablegen (Datei, Browser-Tab) wird kein Symbol gezeichnet: `dnd_requested` wirft das Bild weg.
+1. ✅ (`cca6d58`) Tastenkürzel gehen bei nicht-lateinischer Belegung nicht (bestätigt mit `us,ru`: Mod+Q schließt in Russisch nichts). InfinityDesk vergleicht das Zeichen der aktuellen Belegung statt der lateinischen Taste. Behebung wie niri: `raw_latin_sym_or_raw_current_sym` in `input.rs` `key()`.
+2. ✅ (`752b5ec`, wie niri: es kommt zurück wie ein neues Fenster) Ein Fenster, das sich versteckt statt sich zu schließen (z. B. ins Tray), bleibt als unsichtbarer „Geist“ (bestätigt): 0×0, ohne Namen, im Cluster, behält Tastatur-Fokus und `active`, steht in der Fensterliste. Taucht es wieder auf, bekommt es eine neue Größe statt der alten. Behebung wie niri: ohne Puffer aus Canvas und Cluster nehmen (wie beim Schließen, aber das Fenster bleibt), wieder als „noch nicht platziert“ führen.
+3. ✅ (`4c85e6a`, mit Dolphin im unsichtbaren KWin geprüft) Beim Ziehen und Ablegen (Datei, Browser-Tab) wird kein Symbol gezeichnet: `dnd_requested` wirft das Bild weg.
 
 Kleine Fehler
-4. Bei einem Tastenkürzel bekommt das Programm das Loslassen der Taste, aber nicht das Drücken (bestätigt mit Mod+Links). niri merkt sich unterdrückte Tasten.
+4. ✅ (`b1d73ad`, `7704095`) Bei einem Tastenkürzel bekommt das Programm das Loslassen der Taste, aber nicht das Drücken (bestätigt mit Mod+Links). niri merkt sich unterdrückte Tasten.
 5. Vorlagen-Menü offen und ein Programm geht ins Vollbild: der Vollbild-Zustand bleibt hängen (`start_fullscreen` schließt das Menü nicht).
 6. Letztes Fenster geschlossen: Tastatur-Fokus bleibt auf dem geschlossenen Fenster (kein `refocus`).
 7. Ein freier Vorlagen-Platz geht verloren, wenn ein Fenster vor dem ersten Bild wieder zugeht.
@@ -251,9 +251,9 @@ Kleine Fehler
 13. Noch nicht am Code geprüft (aus den Haiku-Funden): Sperre beendet die Übersicht nicht; Übersicht zählt das Schließen des aktiven Fensters als Auswahl; Monitorwechsel beendet Vollbild auch, wenn er abgelehnt wird; Stifttaste über einem Programm gedrückt, woanders losgelassen; genestet zeigt „Zeiger versteckt“ den Pfeil des Hosts; wlr-output-management meldet zwei Protokollfehler nicht; Screenshot über einen Auflösungswechsel; Testeingaben mit unsinnigen Werten; Rahmen am Bildschirmrand bei Bruch-Skalierung; Zoom 0 bzw. NaN vor der ersten Bildschirmgröße oder bei Pinch mit Faktor 0.
 
 Entscheidungen (Pyro, 10.12.2026, alle Empfehlungen)
-- Vollbild: neue Fenster öffnen **hinter** dem Vollbild und werden als „will Aufmerksamkeit“ (`urgent`) markiert; das Vollbild bleibt. Dialoge des Vollbild-Programms selbst erscheinen davor (wie Hyprland). Ersetzt „jedes neue Fenster beendet das Vollbild“.
-- Mod+Shift+E: **zweimal drücken** innerhalb von 3 s. Der erste Druck zeigt einen roten Rahmen um den Bildschirm; kommt kein zweiter, passiert nichts.
-- Config-Fehler: zusätzlich zum Log eine **Desktop-Benachrichtigung** (freedesktop, wie `notify-send`) und ein Ereignis **`config.error`** für Skripte und Leisten. InfinityDesk zeichnet selbst keinen Text.
+- ✅ (`b32801a`; sie docken an den alten Platz des Vollbild-Fensters an) Vollbild: neue Fenster öffnen **hinter** dem Vollbild und werden als „will Aufmerksamkeit“ (`urgent`) markiert; das Vollbild bleibt. Dialoge des Vollbild-Programms selbst erscheinen davor (wie Hyprland). Ersetzt „jedes neue Fenster beendet das Vollbild“.
+- ✅ (`28bf7ee`) Mod+Shift+E: **zweimal drücken** innerhalb von 3 s. Der erste Druck zeigt einen roten Rahmen um den Bildschirm; kommt kein zweiter, passiert nichts.
+- ✅ (10.12.2026; beim Start 5 s verzögert, damit der Benachrichtigungsdienst schon läuft; geprüft mit einem Ersatzdienst im privaten D-Bus) Config-Fehler: zusätzlich zum Log eine **Desktop-Benachrichtigung** (freedesktop, wie `notify-send`) und ein Ereignis **`config.error`** für Skripte und Leisten. InfinityDesk zeichnet selbst keinen Text.
 
 Lücken (keine Fehler, bei Bedarf)
 - Monitore melden Hersteller, Modell und Seriennummer als „Unknown“ (kein EDID): kanshi und Leisten können sie nicht am Modell erkennen.

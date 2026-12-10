@@ -296,6 +296,8 @@ Settings are read from `~/.config/infinitydesk/init.lua` (Lua 5.4; respects
 `$XDG_CONFIG_HOME`, and `INFINITYDESK_CONFIG` points to another file). Saving the file applies
 it right away, no restart needed. It can be split into modules in the same folder:
 `require("keys")` reads `keys.lua` (or `keys/init.lua`) there, and saving a module applies it too.
+A mistake in it shows up as a desktop notification (any notification service, as with
+`notify-send`) and in the log; the settings before stay (at the start: the defaults).
 Everything is optional; these are the defaults:
 
 > **Stable from version 0.1:** settings, actions, functions and events only get added. If one
@@ -457,7 +459,8 @@ end)
 -- window.fullscreen (w, on), window.urgent (w, on; it wants attention), cluster.dock (w, w),
 -- cluster.undock (w), view.overview (on),
 -- output.changed (; monitors connected, disconnected or with other settings),
--- config.reloaded (), keyboard.layout (; another layout is active), desk.start ()
+-- config.reloaded (), config.error (message; the changed config has an error, its settings
+-- stay), keyboard.layout (; another layout is active), desk.start ()
 ```
 
 From outside, e.g. from a terminal or a bar inside InfinityDesk, `infinitydesk msg eval` runs Lua

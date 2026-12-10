@@ -105,6 +105,8 @@ pub struct Config {
     pub border_color: [f32; 4],
     /// Command lines started once when InfinityDesk starts (not again when the config changes).
     pub startup: Vec<String>,
+    /// The error the config had at the start (the defaults are used); shown once started.
+    pub error: Option<String>,
     /// Environment variables for every program started from InfinityDesk.
     pub env: Vec<(String, String)>,
     /// Pointer theme and size; `None`: see `cursor::theme_and_size`.
@@ -379,6 +381,7 @@ impl Default for Config {
                 0.3,
             ],
             startup: Vec::new(),
+            error: None,
             env: Vec::new(),
             cursor_theme: None,
             cursor_size: None,
@@ -679,7 +682,11 @@ impl Config {
         };
         Self::read(&path).unwrap_or_else(|err| {
             tracing::warn!("Error in the config, using the defaults:\n{err}");
-            Self::default()
+            let error = Some(err);
+            Self {
+                error,
+                ..Self::default()
+            }
         })
     }
 

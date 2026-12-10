@@ -1976,20 +1976,24 @@ fn dialogs_of_other_programs_open_as_dialogs() {
 #[test]
 fn a_changed_config_is_read_while_running_and_a_broken_one_keeps_the_old() {
     let desk = Desk::start("version = 1");
-    desk.rewrite_config("desk.layout { gaps = 40 }", 2);
+    let config = "desk.layout { gaps = 40 } desk.on('config.error', function(m) error = m end)";
+    desk.rewrite_config(config, 2);
     let mut client = Client::connect(&desk);
     client.open("one", "One");
     assert_eq!(desk.rect("one")[2..], [(1920 - 3 * 40) / 2, 1080 - 2 * 40]);
-    // A mistake: the old settings (and Lua state) stay.
+    // A mistake: the old settings (and Lua state) stay, and bars hear about it.
+    let events = desk.watch();
+    events.next();
+    events.next();
     std::fs::write(desk.dir.join("init.lua"), "desk.layout { gaps = ").unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !desk
-        .log()
-        .contains("Error in the config, keeping the settings")
-    {
-        assert!(Instant::now() < deadline, "no warning:\n{}", desk.log());
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    let error = events.next();
+    assert!(
+        error.starts_with(r#"{"event":"config.error","windows":[],"message":""#),
+        "{error}"
+    );
+    assert!(error.contains("unexpected symbol"), "{error}");
+    let script = desk.eval("return error:match('unexpected symbol') ~= nil");
+    assert_eq!(script, ["true"]);
     assert_eq!(desk.numbers("return version"), [2]);
     client.open("two", "Two");
     assert_eq!(desk.rect("two")[2..], [(1920 - 3 * 40) / 2, 1080 - 2 * 40]);

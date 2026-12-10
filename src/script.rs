@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// The events scripts can react to, and what their function gets.
-pub const EVENTS: [&str; 13] = [
+pub const EVENTS: [&str; 14] = [
     "window.open",       // (window)
     "window.close",      // (window)
     "window.focus",      // (window), or nothing when no window is active any more
@@ -37,6 +37,7 @@ pub const EVENTS: [&str; 13] = [
     "view.overview",     // (on)
     "output.changed",    // (): monitors connected, disconnected or with other settings
     "config.reloaded",   // ()
+    "config.error",      // (message): the changed config has an error, the settings stay
     "keyboard.layout",   // (): another keyboard layout is active, see `keyboard_layouts()`
     "desk.start",        // (): once, after the programs to start were started
 ];
@@ -107,6 +108,7 @@ pub struct Event {
     name: &'static str,
     windows: Vec<WindowInfo>,
     on: Option<bool>,
+    message: Option<String>,
 }
 
 /// A window as scripts see it (a table `{ id, app_id, title, x, y, width, height, focused,
@@ -165,18 +167,21 @@ impl WindowInfo {
 }
 
 impl Event {
-    /// What the function gets: the windows as tables, then `on`.
+    /// What the function gets: the windows as tables, then `on` or the message.
     fn args(&self, lua: &Lua) -> mlua::Result<MultiValue> {
         let mut args = Vec::new();
         for w in &self.windows {
             args.push(Value::Table(w.table(lua)?));
         }
         args.extend(self.on.map(Value::Boolean));
+        if let Some(message) = &self.message {
+            args.push(Value::String(lua.create_string(message)?));
+        }
         Ok(MultiValue::from_vec(args))
     }
 
-    /// One line for `infinitydesk msg events`: `{"event":…,"windows":[…],"on":…}` (`on` only
-    /// when the event has it).
+    /// One line for `infinitydesk msg events`: `{"event":…,"windows":[…],"on":…}` (`on` and
+    /// `message` only when the event has them).
     fn json(&self) -> String {
         let mut out = format!("{{\"event\":\"{}\",\"windows\":[", self.name);
         for (i, w) in self.windows.iter().enumerate() {
@@ -189,9 +194,28 @@ impl Event {
         if let Some(on) = self.on {
             let _ = write!(out, ",\"on\":{on}");
         }
+        if let Some(message) = &self.message {
+            out.push_str(",\"message\":");
+            json_string(message, &mut out);
+        }
         out.push_str("}\n");
         out
     }
+}
+
+/// Shows a config error as a desktop notification (any notification service, as `notify-send`
+/// does), after `delay`: at the start the service may not be running yet.
+pub fn notify_config_error(message: String, delay: Duration) {
+    std::thread::spawn(move || {
+        std::thread::sleep(delay);
+        let sent = (std::process::Command::new("notify-send"))
+            .args(["--app-name=InfinityDesk", "--urgency=critical"])
+            .args(["Error in the InfinityDesk config", &message])
+            .status();
+        if !sent.as_ref().is_ok_and(|s| s.success()) {
+            tracing::debug!("No notification about the config error: {sent:?}");
+        }
+    });
 }
 
 /// Runs `f`, which calls into Lua; Lua code still running after `limit` is stopped with an error.
@@ -233,8 +257,27 @@ impl InfinityDesk {
         let listening = handlers.is_some_and(|h| h.listening(name).next().is_some());
         if listening || !self.event_streams.is_empty() {
             let windows = windows.iter().map(|w| self.window_info(w)).collect();
-            self.events.push(Event { name, windows, on });
+            self.events.push(Event {
+                name,
+                windows,
+                on,
+                message: None,
+            });
         }
+    }
+
+    /// The changed config has an error (its settings stay): scripts and watching programs hear
+    /// it as `config.error`, and a desktop notification shows it.
+    pub fn config_error(&mut self, message: String) {
+        if !self.headless {
+            notify_config_error(message.clone(), Duration::ZERO);
+        }
+        self.events.push(Event {
+            name: "config.error",
+            windows: Vec::new(),
+            on: None,
+            message: Some(message),
+        });
     }
 
     fn window_info(&self, window: &Window) -> WindowInfo {
@@ -280,11 +323,13 @@ impl InfinityDesk {
             name: "state",
             windows,
             on: None,
+            message: None,
         };
         let overview = Event {
             name: "view.overview",
             windows: Vec::new(),
             on: Some(self.monitor.overview.is_some()),
+            message: None,
         };
         let text = format!("ok\n{}{}", state.json(), overview.json());
         if (&stream).write_all(text.as_bytes()).is_ok() {
@@ -586,6 +631,7 @@ mod tests {
             name: "window.fullscreen",
             windows: vec![window],
             on: Some(true),
+            message: None,
         };
         let line = r#"{"event":"window.fullscreen","windows":[{"id":3,"app_id":"kitty","title":"say \"hi\"","x":-10,"y":20,"width":300,"height":400,"focused":true,"fullscreen":false,"urgent":false}],"on":true}"#;
         assert_eq!(event.json(), format!("{line}\n"));
@@ -593,6 +639,7 @@ mod tests {
             name: "config.reloaded",
             windows: Vec::new(),
             on: None,
+            message: None,
         };
         assert_eq!(
             event.json(),

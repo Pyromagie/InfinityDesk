@@ -463,7 +463,10 @@ impl InfinityDesk {
         };
         match Config::read(&path) {
             Ok(config) => self.apply_config(config),
-            Err(err) => tracing::warn!("Error in the config, keeping the settings:\n{err}"),
+            Err(err) => {
+                tracing::warn!("Error in the config, keeping the settings:\n{err}");
+                self.config_error(err);
+            }
         }
     }
 
