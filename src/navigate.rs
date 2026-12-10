@@ -6,7 +6,7 @@
 use smithay::{
     backend::input::InputTime,
     desktop::Window,
-    utils::{Logical, Point, Size},
+    utils::{Logical, Point},
 };
 
 use crate::{
@@ -233,20 +233,41 @@ impl InfinityDesk {
     }
 
     /// Mod+A: the view glides so the active cluster is a gap away from the screen's top-left
-    /// corner, as after choosing a template (zoomed out if it does not fit).
+    /// corner, as after choosing a template. In a direction the cluster does not fit on the
+    /// screen, the active window alone counts (a full-height window is the only one seen
+    /// above each other).
     pub fn align_cluster(&mut self) {
         let Some(active) = self.active.clone() else {
             return;
         };
-        let (_, rects) = self.cluster_rects(&active);
-        if let Some(bbox) = rects.into_iter().reduce(|a, b| a.merge(b)) {
-            let gap = self.config.gaps;
-            let area = Rect::new(
-                bbox.loc - Point::from((gap, gap)),
-                bbox.size + Size::from((2 * gap, 2 * gap)),
-            );
-            self.glide_view(|c| c.focus_on(area));
-        }
+        let (Some(window), Some(bbox)) = (
+            self.target_rect(&active),
+            (self.cluster_rects(&active).1.into_iter()).reduce(|a, b| a.merge(b)),
+        ) else {
+            return;
+        };
+        let gap = self.config.gaps;
+        let screen = self.monitor.canvas.screen_size();
+        // Start and length on one axis, with the gap on both sides.
+        let axis = |cluster: (i32, i32), window: (i32, i32), screen: i32| {
+            let (start, len) = if cluster.1 + 2 * gap <= screen {
+                cluster
+            } else {
+                window
+            };
+            (start - gap, len + 2 * gap)
+        };
+        let (x, w) = axis(
+            (bbox.loc.x, bbox.size.w),
+            (window.loc.x, window.size.w),
+            screen.w,
+        );
+        let (y, h) = axis(
+            (bbox.loc.y, bbox.size.h),
+            (window.loc.y, window.size.h),
+            screen.h,
+        );
+        self.glide_view(|c| c.focus_on(Rect::new((x, y).into(), (w, h).into())));
     }
 
     /// Mod+Tab: zooms out until all windows fit on the screen. Again: back to the view before,

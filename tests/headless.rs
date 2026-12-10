@@ -1998,6 +1998,28 @@ end
 "#;
 
 #[test]
+fn mod_a_shows_only_the_active_window_where_the_cluster_does_not_fit() {
+    // Two windows as large as the screen side by side: too wide for it.
+    let desk = Desk::start(
+        r#"
+        desk.animation { duration_ms = 0 }
+        desk.window_rule { match = { app_id = "^big$" }, width = "full", height = "full" }
+        "#,
+    );
+    let mut client = Client::connect(&desk);
+    client.open("big", "One");
+    client.open("big", "Two");
+    let two = desk.numbers("local w = desk.focused() return w.x, w.y");
+    desk.eval("desk.run(desk.pan('left'))");
+    desk.input(&format!(
+        "key {MOD} down; key 30 down; key 30 up; key {MOD} up"
+    ));
+    let view = "local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y), v.zoom";
+    // Not zoomed out to show both: the active window fills the screen, a gap from its edge.
+    assert_eq!(desk.numbers(view), [two[0] - 16, two[1] - 16, 1]);
+}
+
+#[test]
 fn mod_middle_drag_pans_also_over_a_window() {
     // Without snapping the view in after the drag, to see the exact way.
     let desk = Desk::start("desk.animation { duration_ms = 0 } desk.snapping { view = false }");
