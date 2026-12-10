@@ -1764,6 +1764,31 @@ fn a_shortcut_key_does_not_reach_the_program_at_all() {
 }
 
 #[test]
+fn a_window_hidden_by_its_program_is_gone_until_it_shows_again() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    let listed =
+        "local s = '' for _, w in ipairs(desk.windows()) do s = s .. w.app_id .. ' ' end return s";
+    // Two hides (to the tray, say): gone, the keyboard goes to its neighbor.
+    let two = client.windows.list[1].surface.clone();
+    two.attach(None, 0, 0);
+    two.commit();
+    client.sync();
+    assert_eq!(desk.eval(listed), [r#""one ""#]);
+    assert!(client.has_keyboard(0));
+    // Shown again (it starts over, so it says its name again): placed like a new window and
+    // active.
+    client.windows.list[1].toplevel.set_app_id("two".into());
+    two.commit();
+    client.sync();
+    client.sync();
+    assert_eq!(desk.eval(listed), [r#""one two ""#]);
+    assert!(client.has_keyboard(1));
+}
+
+#[test]
 fn a_script_stuck_in_a_loop_is_stopped() {
     let desk = Desk::start("");
     let (ok, _, err) = desk.msg(&["eval", "while true do end"]);

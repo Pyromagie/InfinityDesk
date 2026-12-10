@@ -77,45 +77,11 @@ impl XdgShellHandler for InfinityDesk {
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
-        // Leave the cluster; the rest may split into several clusters.
+        // Only what was opened closes (a window never shown was not).
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
-            // Only what was opened closes (a window never shown was not).
-            if !self.unplaced.contains(&window) {
-                self.emit("window.close", &[&window], None);
-            }
-            self.selected.retain(|w| w != &window);
-            self.urgent.retain(|w| w != &window);
-            self.resizing.remove(&window);
-            self.resize_hint.retain(|(w, _)| w != &window);
-            // The window docked to it nearest to its middle gets the keyboard if it had it.
-            let middle = |w: &Window| self.space.element_geometry(w).map(|r| r.loc + r.size / 2);
-            let closed = middle(&window).unwrap_or_default();
-            let next = (self.clusters.neighbors(&window).into_iter())
-                .filter_map(|n| Some((middle(&n)? - closed, n)))
-                // In 64 bits: across the canvas the squares do not fit into 32.
-                .min_by_key(|(d, _)| (d.x as i64).pow(2) + (d.y as i64).pow(2))
-                .map(|(_, n)| n);
-            self.clusters.remove(&window);
-            if (self.resize_glide.as_ref()).is_some_and(|g| g.toggle.windows.contains(&window)) {
-                self.resize_glide = None;
-            }
-            self.end_fullscreen_of(&window);
-            for monitor in &mut self.monitor.list {
-                monitor.layout_menu.take_if(|m| m.window == window);
-            }
-            self.forget_slot_anchor(&window);
-            self.forget_recent(&window);
-            self.space.unmap_elem(&window);
-            if self.active.as_ref() == Some(&window) {
-                // Without a neighbor, the window used before it (the view goes there).
-                match (next, self.recent.first().cloned()) {
-                    (Some(next), _) => self.focus_window(&next),
-                    (None, Some(before)) => self.go_to_window(&before),
-                    (None, None) => {
-                        self.active = None;
-                        self.emit("window.focus", &[], None);
-                    }
-                }
+            match self.unplaced.contains(&window) {
+                true => drop(self.resizing.remove(&window)),
+                false => self.take_out(&window),
             }
         }
         self.unplaced.retain(|w| w.toplevel().unwrap() != &surface);
@@ -271,6 +237,46 @@ impl XdgShellHandler for InfinityDesk {
 }
 
 impl InfinityDesk {
+    /// A window that was shown goes away (closed, or hidden by the program): out of the canvas,
+    /// its cluster and everything that remembers it; the keyboard goes to a neighbor.
+    pub fn take_out(&mut self, window: &Window) {
+        self.emit("window.close", &[window], None);
+        self.selected.retain(|w| w != window);
+        self.urgent.retain(|w| w != window);
+        self.resizing.remove(window);
+        self.resize_hint.retain(|(w, _)| w != window);
+        // The window docked to it nearest to its middle gets the keyboard if it had it.
+        let middle = |w: &Window| self.space.element_geometry(w).map(|r| r.loc + r.size / 2);
+        let closed = middle(window).unwrap_or_default();
+        let next = (self.clusters.neighbors(window).into_iter())
+            .filter_map(|n| Some((middle(&n)? - closed, n)))
+            // In 64 bits: across the canvas the squares do not fit into 32.
+            .min_by_key(|(d, _)| (d.x as i64).pow(2) + (d.y as i64).pow(2))
+            .map(|(_, n)| n);
+        self.clusters.remove(window);
+        if (self.resize_glide.as_ref()).is_some_and(|g| g.toggle.windows.contains(window)) {
+            self.resize_glide = None;
+        }
+        self.end_fullscreen_of(window);
+        for monitor in &mut self.monitor.list {
+            monitor.layout_menu.take_if(|m| &m.window == window);
+        }
+        self.forget_slot_anchor(window);
+        self.forget_recent(window);
+        self.space.unmap_elem(window);
+        if self.active.as_ref() == Some(window) {
+            // Without a neighbor, the window used before it (the view goes there).
+            match (next, self.recent.first().cloned()) {
+                (Some(next), _) => self.focus_window(&next),
+                (None, Some(before)) => self.go_to_window(&before),
+                (None, None) => {
+                    self.active = None;
+                    self.emit("window.focus", &[], None);
+                }
+            }
+        }
+    }
+
     /// What the window rules from the config say for a window (by its app id and title).
     pub fn rules(&self, toplevel: &ToplevelSurface) -> Rules {
         let (app_id, title) = app_id_and_title(toplevel);

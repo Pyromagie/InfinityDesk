@@ -1,5 +1,5 @@
 use smithay::{
-    backend::renderer::utils::on_commit_buffer_handler,
+    backend::renderer::utils::{on_commit_buffer_handler, with_renderer_surface_state},
     reexports::wayland_server::{
         Client, Resource,
         protocol::{wl_buffer, wl_surface::WlSurface},
@@ -61,6 +61,20 @@ impl CompositorHandler for InfinityDesk {
             let mut root = surface.clone();
             while let Some(parent) = get_parent(&root) {
                 root = parent;
+            }
+            // A shown window without a picture was hidden by its program (to the tray, say): it
+            // goes as if closed and is placed anew when it shows again. Its next commit starts
+            // over (smithay forgot its configures), so nothing more is answered now.
+            let shown = (self.space.elements())
+                .find(|w| w.toplevel().unwrap().wl_surface() == surface)
+                .cloned();
+            let hidden = with_renderer_surface_state(surface, |s| s.buffer().is_none());
+            if let Some(window) = shown
+                && hidden.unwrap_or(true)
+            {
+                self.take_out(&window);
+                self.unplaced.push(window);
+                return;
             }
             if let Some(window) = self.window_for_surface(&root) {
                 window.on_commit();
