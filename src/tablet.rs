@@ -172,6 +172,7 @@ impl InfinityDesk {
             seat.remove_tablet(&TabletDescriptor::from(device));
             if seat.count_tablets() == 0 {
                 seat.clear_tools();
+                self.pen_held = None;
             }
         }
     }
