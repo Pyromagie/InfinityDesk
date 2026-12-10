@@ -767,8 +767,11 @@ impl InfinityDesk {
                 window: Some(w.clone()),
             })
         };
+        // Marks are drawn over all windows: zoomed far out the gap is thinner than the frame, and a
+        // neighbor in front would hide that side of it.
         let mut outlines: Vec<Outline> = (self.selected.iter())
             .filter_map(|w| frame(w, OUTLINE_WIDTH, accent))
+            .map(|o| Outline { window: None, ..o })
             .collect();
         if let Some(w) = &self.active
             && self.config.border > 0
