@@ -69,8 +69,6 @@ impl XdgShellHandler for InfinityDesk {
     /// A client opened a new window.
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         tracing::info!("New window");
-        // A new window (also a dialog) should be seen, so fullscreen ends.
-        self.end_fullscreen();
         // The size is only known after the first commit; `place_if_pending` maps it then.
         // It goes into a free template slot or docks next to the active window, if there is one.
         self.unplaced.push(Window::new_wayland_window(surface));

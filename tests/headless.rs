@@ -1705,6 +1705,36 @@ fn fullscreen_covers_the_screen_and_gives_the_place_back() {
 }
 
 #[test]
+fn new_windows_open_behind_a_fullscreen_window() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut game = Client::connect(&desk);
+    game.open("game", "Game");
+    let before = desk.rect("game");
+    desk.eval("desk.run(desk.fullscreen)");
+    game.sync();
+    // Another program opens a window: the game stays fullscreen with the keyboard, the new one
+    // waits behind it and wants attention.
+    let mut chat = Client::connect(&desk);
+    chat.open("chat", "Chat");
+    game.sync();
+    assert_eq!(desk.eval("return find('game').fullscreen"), ["true"]);
+    assert!(game.has_keyboard(0));
+    assert_eq!(desk.eval("return find('chat').urgent"), ["true"]);
+    // A dialog of the game itself comes in front, fullscreen stays.
+    game.open_with("save", "Save?", Some(0));
+    assert!(game.has_keyboard(1));
+    assert_eq!(desk.eval("return find('game').fullscreen"), ["true"]);
+    // Fullscreen ends: the new window is docked next to the game's place.
+    game.close(1);
+    desk.eval("desk.window_focus(find('game').id) desk.run(desk.fullscreen)");
+    game.sync();
+    chat.sync();
+    assert_eq!(desk.rect("game"), before);
+    let chat = desk.rect("chat");
+    assert_eq!(chat[0], before[0] + before[2] + 16);
+}
+
+#[test]
 fn moving_a_window_takes_its_cluster_along_and_stays_in_the_canvas() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);

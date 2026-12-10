@@ -275,13 +275,13 @@ impl InfinityDesk {
         if window.toplevel().unwrap().parent().is_some() {
             return None;
         }
-        let active = self.target_rect(self.active.as_ref()?)?;
+        let active = self.placed_rect(self.active.as_ref()?)?;
         // The active window is on another monitor: the new one belongs on the current one.
         if self.monitor_showing(active) != self.monitor.current() {
             return None;
         }
         let others: Vec<Rect> = (self.space.elements())
-            .filter_map(|w| self.target_rect(w))
+            .filter_map(|w| self.placed_rect(w))
             .collect();
         let canvas = Rect::from_size(self.monitor.canvas.size());
         let visible = self.monitor.canvas.viewport().to_i32_round();
@@ -296,6 +296,14 @@ impl InfinityDesk {
         layout::slots(HALF_HALF, area, self.config.gaps)[0]
     }
 
+    /// The same, but a fullscreen window counts at its place before (new windows dock there).
+    fn placed_rect(&self, window: &Window) -> Option<Rect> {
+        match &self.monitor.fullscreen {
+            Some(f) if &f.window == window => Some(f.rect),
+            _ => self.target_rect(window),
+        }
+    }
+
     /// Where a window is, or is about to be while it changes its size.
     pub fn target_rect(&self, window: &Window) -> Option<Rect> {
         (self.resizing.get(window).map(|r| r.rect)).or_else(|| self.space.element_geometry(window))
@@ -307,7 +315,7 @@ impl InfinityDesk {
         let neighbors: Vec<Window> = (self.space.elements())
             .filter(|w| *w != window)
             .filter(|w| {
-                let geo = self.space.element_geometry(w);
+                let geo = self.placed_rect(w);
                 geo.is_some_and(|r| touching(&r, &slot, self.config.gaps))
             })
             .cloned()

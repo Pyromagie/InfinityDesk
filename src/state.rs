@@ -67,7 +67,8 @@ use smithay::{
             screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1,
         },
         wayland_server::{
-            Client, Display, DisplayHandle, backend::ClientData, protocol::wl_surface::WlSurface,
+            Client, Display, DisplayHandle, Resource, backend::ClientData,
+            protocol::wl_surface::WlSurface,
         },
     },
     utils::{IsAlive, Logical, Point, Rectangle},
@@ -698,11 +699,28 @@ impl InfinityDesk {
         };
         // Opened first, so scripts and bars know the window before it docks or gets the focus.
         self.emit("window.open", &[&window], None);
+        // While a window is fullscreen (a game), only its own dialogs come in front; others wait
+        // behind it and want attention.
+        let fullscreen = self.fullscreen_window().cloned();
+        let parent = window.toplevel().unwrap().parent();
+        let own = |f: &Window| {
+            let surface = f.toplevel().unwrap().wl_surface();
+            parent.is_some_and(|p| p.id().same_client_as(&surface.id()))
+        };
+        let behind = fullscreen.filter(|f| !own(f));
         if let Some(rect) = docked {
             self.dock_into_slot(&window, rect);
             self.place_resized(&window, false);
             // Docked off the screen: the view follows. The pointer stays put on the screen.
-            self.reveal(rect);
+            if behind.is_none() {
+                self.reveal(rect);
+            }
+        }
+        if let Some(fullscreen) = behind {
+            self.space.raise_element(&fullscreen, true);
+            self.urgent.push(window.clone());
+            self.emit("window.urgent", &[&window], Some(true));
+            return;
         }
         self.focus_window(&window);
         // Leaving fullscreen, it is back at the place it got above.
