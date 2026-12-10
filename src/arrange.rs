@@ -73,6 +73,8 @@ impl InfinityDesk {
         let i = self.monitor_of(window);
         self.on_monitor(i, |state| {
             state.end_fullscreen();
+            // A template menu would stay open hidden behind it, taking the keys.
+            state.monitor.layout_menu = None;
             let view = state.monitor.canvas.target();
             state.monitor.fullscreen = Some(Fullscreen {
                 window: window.clone(),

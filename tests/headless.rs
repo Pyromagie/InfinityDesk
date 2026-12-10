@@ -1735,6 +1735,25 @@ fn new_windows_open_behind_a_fullscreen_window() {
 }
 
 #[test]
+fn a_program_going_fullscreen_closes_the_template_menu() {
+    let desk = Desk::start("desk.input { keyboard = { xkb = { layout = 'us' } } }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    let before = desk.rect("one");
+    desk.input(&format!(
+        "key {MOD} down; key 19 down; key 19 up; key {MOD} up"
+    ));
+    client.fullscreen(0, true);
+    client.sync();
+    // A digit now goes to the program, not to a menu left open behind the fullscreen window.
+    desk.input("key 3 down; key 3 up");
+    client.fullscreen(0, false);
+    client.sync();
+    assert_eq!(desk.rect("one"), before);
+    assert_eq!(client.windows.keys.last(), Some(&3));
+}
+
+#[test]
 fn moving_a_window_takes_its_cluster_along_and_stays_in_the_canvas() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);
