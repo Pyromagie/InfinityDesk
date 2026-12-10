@@ -48,12 +48,23 @@ pub fn listen(handle: &LoopHandle<'static, InfinityDesk>, path: &Path) -> std::i
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     listener.set_nonblocking(true)?;
     let handle2 = handle.clone();
-    let source = Generic::new(listener, Interest::READ, Mode::Level);
+    // Woken only by new connections: one that cannot be taken now (no file handles left) would
+    // otherwise wake the loop over and over, taking all the CPU. It is taken with the next one.
+    let source = Generic::new(listener, Interest::READ, Mode::Edge);
     handle
         .insert_source(source, move |_, listener, _| {
-            while let Ok((stream, _)) = listener.accept() {
-                if let Err(err) = serve(&handle2, stream) {
-                    tracing::warn!("A message from outside failed: {err}");
+            loop {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        if let Err(err) = serve(&handle2, stream) {
+                            tracing::warn!("A message from outside failed: {err}");
+                        }
+                    }
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(err) => {
+                        tracing::warn!("A message from outside could not be taken: {err}");
+                        break;
+                    }
                 }
             }
             Ok(PostAction::Continue)
