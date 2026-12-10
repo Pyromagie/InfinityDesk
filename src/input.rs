@@ -1,5 +1,7 @@
 //! Keyboard and pointer input handling.
 
+use std::time::Instant;
+
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
@@ -22,6 +24,7 @@ use crate::{
     grabs::DragGrab,
     layout,
     resize::Edge,
+    state::QUIT_CONFIRM,
 };
 
 /// Mouse buttons (linux/input-event-codes.h).
@@ -313,6 +316,14 @@ impl InfinityDesk {
             },
         );
         match action {
+            // Quitting by key takes a second press, so a slip of the hand closes nothing.
+            Some(KeyAction::Bind(Action::Quit)) => {
+                match self.quit_asked.take() {
+                    Some(t) if t.elapsed() < QUIT_CONFIRM => self.loop_signal.stop(),
+                    _ => self.quit_asked = Some(Instant::now()),
+                }
+                return;
+            }
             Some(KeyAction::Bind(action)) => self.run(action),
             Some(KeyAction::Template(Some(t))) => self.choose_template(t, None),
             Some(KeyAction::Template(None)) => self.monitor.layout_menu = None,

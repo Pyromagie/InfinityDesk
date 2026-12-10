@@ -267,7 +267,7 @@ Lücken (keine Fehler, bei Bedarf)
 - ✅ Erste Stufe, so klein wie möglich: **eine Grafikkarte, ein Monitor** (die erste Karte mit angeschlossenem Monitor; bei Pyro die NVIDIA RTX 4070 SUPER mit DP-2), Auflösung des Monitors mit der höchsten Bildrate dort (bei Pyro 3440×1440 @ 175 Hz).
 - ✅ Mauszeiger zeichnet InfinityDesk selbst (Thema aus `XCURSOR_THEME`/`XCURSOR_SIZE`), auch die Zeiger der Programme (z. B. Text-Cursor in Firefox).
 - ✅ dmabuf: Programme geben ihre Bilder direkt als GPU-Puffer weiter.
-- ✅ Mod+Shift+E beendet InfinityDesk (wie niri). Strg+Alt+F1…F12 wechselt die Konsole.
+- ✅ Mod+Shift+E beendet InfinityDesk, seit 10.12.2026 erst beim zweiten Druck innerhalb von 3 s (der erste zeigt einen roten Rahmen; `desk.quit` aus Skripten beendet sofort). Strg+Alt+F1…F12 wechselt die Konsole.
 - ✅ Login-Eintrag `resources/infinitydesk.desktop` (für den Login-Manager, wenn die Konsole klappt).
 - ✅ Maus-Einstellungen in der Config (21.11.2026, siehe 6c).
 - Pyro will (21.11.2026) alle vier: ✅ Maus-Einstellungen, ✅ Autostart, ✅ XWayland, mehrere Monitore (Bedienung entschieden, siehe Punkt 8; gebaut, sobald ein zweiter Bildschirm zum Testen da ist). Die Bildrate stimmt schon: eigenständig nimmt InfinityDesk die eigene Auflösung des Monitors mit der höchsten Bildrate dort.

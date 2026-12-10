@@ -12,6 +12,11 @@ const CONFIG_CHECK: Duration = Duration::from_secs(1);
 const PULSE_TIME: Duration = Duration::from_millis(350);
 /// How far the pulse grows outward (in pixels).
 const PULSE_GROW: f64 = 16.0;
+/// How long after a first Mod+Shift+E a second one quits.
+pub const QUIT_CONFIRM: Duration = Duration::from_secs(3);
+/// Meanwhile a red frame of that width runs around the screen.
+const QUIT_FRAME: i32 = 8;
+const QUIT_COLOR: [f32; 4] = [0.85, 0.15, 0.15, 1.0];
 /// Window borders can be grabbed this far outside a window (screen pixels) ...
 const BORDER_OUTSIDE: f64 = 10.0;
 /// ... and this far inside it.
@@ -157,6 +162,8 @@ pub struct InfinityDesk {
     pub suppressed_keys: Vec<smithay::input::keyboard::Keycode>,
     /// What a program drags along (see `render::dnd_icon_elements`).
     pub dnd_icon: Option<(WlSurface, Point<i32, Logical>)>,
+    /// When Mod+Shift+E was pressed once (a second press soon after quits).
+    pub quit_asked: Option<Instant>,
     /// A bar or the lock a button was pressed on, with where it is on the screen: it keeps the
     /// pointer while the button is held (see `pointer_moved`).
     pub held_unzoomed: Option<(WlSurface, Point<f64, Logical>)>,
@@ -360,6 +367,7 @@ impl InfinityDesk {
             pointer_under: None,
             suppressed_keys: Vec::new(),
             dnd_icon: None,
+            quit_asked: None,
             held_unzoomed: None,
             pen_held: None,
             touch_pan: None,
@@ -770,11 +778,23 @@ impl InfinityDesk {
         self.space.raise_element(window, true);
     }
 
-    /// Frames to draw, front to back: selected windows (blue), the active window, the selection
-    /// box and the "unlocked" pulse. A fullscreen window hides them.
+    /// Frames to draw, front to back: the red one around the screen after Mod+Shift+E, selected
+    /// windows (blue), the active window, the selection box and the "unlocked" pulse. A
+    /// fullscreen window hides all but the first.
     pub fn outlines(&mut self) -> Vec<Outline> {
+        let asked = self.quit_asked.is_some_and(|t| t.elapsed() < QUIT_CONFIRM);
+        let mut outlines: Vec<Outline> = (asked.then(|| Outline {
+            rect: Rectangle::from_size(self.monitor.canvas.screen_size()),
+            grow: -QUIT_FRAME,
+            width: QUIT_FRAME,
+            radius: 0.0,
+            color: QUIT_COLOR,
+            window: None,
+        }))
+        .into_iter()
+        .collect();
         if self.monitor.fullscreen.is_some() {
-            return Vec::new();
+            return outlines;
         }
         let accent = self.config.accent;
         let radius = self.config.corner_radius as f64 * self.monitor.canvas.zoom();
@@ -796,10 +816,11 @@ impl InfinityDesk {
         };
         // Marks are drawn over all windows: zoomed far out the gap is thinner than the frame, and a
         // neighbor in front would hide that side of it.
-        let mut outlines: Vec<Outline> = (self.selected.iter())
-            .filter_map(|w| frame(w, OUTLINE_WIDTH, accent))
-            .map(|o| Outline { window: None, ..o })
-            .collect();
+        outlines.extend(
+            (self.selected.iter())
+                .filter_map(|w| frame(w, OUTLINE_WIDTH, accent))
+                .map(|o| Outline { window: None, ..o }),
+        );
         if let Some(w) = &self.active
             && self.config.border > 0
         {

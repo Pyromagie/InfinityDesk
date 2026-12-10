@@ -1819,6 +1819,21 @@ fn a_window_hidden_by_its_program_is_gone_until_it_shows_again() {
 }
 
 #[test]
+fn quitting_by_key_takes_a_second_press() {
+    let mut desk = Desk::start("");
+    let quit =
+        format!("key {MOD} down; key 42 down; key 18 down; key 18 up; key 42 up; key {MOD} up");
+    desk.input(&quit);
+    assert_eq!(desk.numbers("return 1"), [1]);
+    desk.input(&quit);
+    let ended = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        desk.child.try_wait().unwrap().is_some()
+    });
+    assert!(ended);
+}
+
+#[test]
 fn a_script_stuck_in_a_loop_is_stopped() {
     let desk = Desk::start("");
     let (ok, _, err) = desk.msg(&["eval", "while true do end"]);
