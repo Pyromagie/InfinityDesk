@@ -409,6 +409,8 @@ struct Windows {
     foreign_parent: Option<String>,
     /// The next window opened asks for fullscreen before its first commit.
     fullscreen_first: bool,
+    /// The next window opened is never drawn.
+    unshown_next: bool,
     /// Like an editor: the text that came from the input method.
     typed: Vec<String>,
     input_methods: Option<ZwpInputMethodManagerV2>,
@@ -518,7 +520,7 @@ impl Client {
             titlebar: None,
             tiled: false,
             decoration,
-            open: true,
+            open: !std::mem::take(&mut w.unshown_next),
         });
         self.sync();
     }
@@ -1751,6 +1753,35 @@ fn a_program_going_fullscreen_closes_the_template_menu() {
     client.sync();
     assert_eq!(desk.rect("one"), before);
     assert_eq!(client.windows.keys.last(), Some(&3));
+}
+
+#[test]
+fn a_template_slot_comes_back_when_its_window_closes_before_showing() {
+    let desk = Desk::start("desk.input { keyboard = { xkb = { layout = 'us' } } }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    // Mod+R, 5: four quarters, three of them free.
+    desk.input(&format!(
+        "key {MOD} down; key 19 down; key 19 up; key {MOD} up; key 6 down; key 6 up"
+    ));
+    client.sync();
+    // A program closes its window before it showed it.
+    client.windows.unshown_next = true;
+    client.open("gone", "Gone");
+    let gone = &client.windows.list[1];
+    gone.decoration.destroy();
+    gone.toplevel.destroy();
+    gone.xdg.destroy();
+    gone.surface.destroy();
+    client.sync();
+    for app_id in ["two", "three", "four"] {
+        client.open(app_id, app_id);
+        client.sync();
+    }
+    let quarter = desk.rect("one")[2..].to_vec();
+    for app_id in ["two", "three", "four"] {
+        assert_eq!(desk.rect(app_id)[2..], quarter, "{app_id}");
+    }
 }
 
 #[test]

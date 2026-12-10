@@ -78,7 +78,12 @@ impl XdgShellHandler for InfinityDesk {
         // Only what was opened closes (a window never shown was not).
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
             match self.unplaced.contains(&window) {
-                true => drop(self.resizing.remove(&window)),
+                true => {
+                    // Gone before its first frame: its template slot is free again.
+                    if let Some(slot) = self.resizing.remove(&window) {
+                        self.give_back_slot(slot.rect);
+                    }
+                }
                 false => self.take_out(&window),
             }
         }

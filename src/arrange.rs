@@ -249,6 +249,15 @@ impl InfinityDesk {
         Some(Rect::new(slot.loc + shift, slot.size))
     }
 
+    /// A new window that got `slot` went away before it was placed: the slot is free again.
+    pub fn give_back_slot(&mut self, slot: Rect) {
+        let anchor = (self.free_slots.as_ref()).and_then(|f| self.target_rect(&f.anchor));
+        if let (Some(free), Some(anchor)) = (&mut self.free_slots, anchor) {
+            let shift = anchor.loc - free.anchor_loc;
+            free.slots.insert(0, Rect::new(slot.loc - shift, slot.size));
+        }
+    }
+
     /// The window that free slots move along with is gone: they are forgotten.
     pub fn forget_slot_anchor(&mut self, window: &Window) {
         if self
