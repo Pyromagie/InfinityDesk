@@ -166,6 +166,10 @@ impl Desk {
             .env_remove("XCURSOR_THEME")
             // Not the user's own desktop settings (see `cursor::theme_and_size`).
             .env("GSETTINGS_BACKEND", "memory")
+            // Nor the keyboard layout of the machine: keys mean the same everywhere.
+            .env("XKB_DEFAULT_LAYOUT", "us")
+            .env_remove("XKB_DEFAULT_VARIANT")
+            .env_remove("XKB_DEFAULT_OPTIONS")
             .stdout(Stdio::null())
             .stderr(File::create(dir.join("log")).unwrap())
             .spawn()
@@ -1738,7 +1742,7 @@ fn new_windows_open_behind_a_fullscreen_window() {
 
 #[test]
 fn a_program_going_fullscreen_closes_the_template_menu() {
-    let desk = Desk::start("desk.input { keyboard = { xkb = { layout = 'us' } } }");
+    let desk = Desk::start("");
     let mut client = Client::connect(&desk);
     client.open("one", "One");
     let before = desk.rect("one");
@@ -1757,7 +1761,7 @@ fn a_program_going_fullscreen_closes_the_template_menu() {
 
 #[test]
 fn a_template_slot_comes_back_when_its_window_closes_before_showing() {
-    let desk = Desk::start("desk.input { keyboard = { xkb = { layout = 'us' } } }");
+    let desk = Desk::start("");
     let mut client = Client::connect(&desk);
     client.open("one", "One");
     // Mod+R, 5: four quarters, three of them free.
