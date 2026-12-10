@@ -261,7 +261,9 @@ impl InfinityDesk {
                     };
                 }
                 let sym = keysym.modified_sym();
-                let raw = keysym.raw_syms().first().copied();
+                // With a non-Latin layout (Russian, Greek) the Latin key of another layout
+                // counts, so "Mod+Q" stays the Q key (as in niri).
+                let raw = keysym.raw_latin_sym_or_raw_current_sym();
                 let bound = raw.and_then(|raw| state.config.bound(Key::Sym(raw), mods));
                 let bound = bound.cloned();
                 let digit = sym.raw().wrapping_sub(Keysym::_1.raw()) as usize;

@@ -1737,6 +1737,20 @@ fn closing_by_number_asks_the_program() {
 }
 
 #[test]
+fn shortcuts_work_with_a_non_latin_layout() {
+    let desk = Desk::start("desk.input { keyboard = { xkb = { layout = 'us,ru' } } }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    // Russian: the Q key gives "й", Mod+Q closes all the same.
+    assert_eq!(desk.eval("return desk.set_keyboard_layout(2)"), ["true"]);
+    desk.input(&format!(
+        "key {MOD} down; key 16 down; key 16 up; key {MOD} up"
+    ));
+    client.sync();
+    assert!(!client.is_open(0));
+}
+
+#[test]
 fn a_script_stuck_in_a_loop_is_stopped() {
     let desk = Desk::start("");
     let (ok, _, err) = desk.msg(&["eval", "while true do end"]);
