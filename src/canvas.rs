@@ -13,6 +13,9 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 /// A view: the viewport's top-left corner and the zoom.
 pub type View = (Point<f64, Logical>, f64);
 
+/// The least zoom ever (the canvas fits a screen at far more than this).
+const MIN_ZOOM: f64 = 0.001;
+
 #[derive(Debug, Clone)]
 pub struct Canvas {
     size: Size<i32, Logical>,
@@ -172,6 +175,10 @@ impl Canvas {
     /// Zooms by `factor`, keeping the canvas point under `screen` in place.
     /// Never closer than 1:1, never further out than the whole canvas fitting on screen.
     pub fn zoom_at(&mut self, screen: Point<f64, Logical>, factor: f64) {
+        // A pinch reporting a scale of 0 (or nothing sensible) changes nothing.
+        if factor.is_nan() || factor <= 0.0 {
+            return;
+        }
         let anchor = self.screen_to_canvas(screen);
         self.zoom = (self.zoom * factor).clamp(self.min_zoom(), 1.0);
         self.set_viewport_loc(anchor - screen.downscale(self.zoom));
@@ -261,7 +268,8 @@ impl Canvas {
     fn min_zoom(&self) -> f64 {
         let w = self.screen.w as f64 / self.size.w as f64;
         let h = self.screen.h as f64 / self.size.h as f64;
-        w.min(h).min(1.0)
+        // Not 0 before the first screen size, or positions on the screen would mean nothing.
+        w.min(h).clamp(MIN_ZOOM, 1.0)
     }
 
     pub fn canvas_to_screen(&self, canvas: Point<f64, Logical>) -> Point<f64, Logical> {
@@ -338,6 +346,20 @@ mod tests {
             [0.0, 1.0, 1.0]
         );
         assert_eq!(ease_out(0.5), 0.875, "most of the way in the first half");
+    }
+
+    #[test]
+    fn zoom_stays_a_real_number() {
+        // Before the first screen size, and with a pinch that reports nothing sensible.
+        let mut c = Canvas::new((10_000, 6_000).into());
+        c.zoom_at((0.0, 0.0).into(), 0.0);
+        assert!(c.zoom() > 0.0);
+        let mut c = canvas();
+        for factor in [0.0, f64::NAN, -1.0] {
+            c.zoom_at((100.0, 100.0).into(), factor);
+            assert_eq!(c.zoom(), 1.0, "{factor}");
+        }
+        assert!(c.screen_to_canvas((5.0, 5.0).into()).x.is_finite());
     }
 
     #[test]
