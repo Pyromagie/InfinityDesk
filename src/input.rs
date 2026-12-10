@@ -614,6 +614,7 @@ impl InfinityDesk {
         self.pointer_screen = self.monitor.canvas.canvas_to_screen(pos);
         let pointer = self.seat.get_pointer().unwrap();
         let mut under = self.surface_under(pos);
+        self.pointer_under = under.clone();
         // A button held on a bar or the lock: outside of the program's surfaces, it still gets the
         // pointer in screen pixels (the grab would go on from the last spot in canvas pixels).
         if let Some((held, origin)) = (self.held_unzoomed.as_ref()).filter(|(s, _)| s.is_alive())

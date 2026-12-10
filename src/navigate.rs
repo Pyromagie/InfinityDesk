@@ -391,12 +391,11 @@ impl InfinityDesk {
             let moved = self.monitor.list[i].canvas.step();
             current_moved |= moved && i == self.monitor.current();
         }
-        if current_moved {
-            let screen = self.pointer_screen;
-            self.pointer_moved(
-                self.monitor.canvas.screen_to_canvas(screen),
-                InputTime::now(),
-            );
+        // Something moved under the still pointer (the view, a window opening, closing or
+        // moving): the program now under it gets it and sets its pointer image.
+        let pos = self.monitor.canvas.screen_to_canvas(self.pointer_screen);
+        if current_moved || self.surface_under(pos) != self.pointer_under {
+            self.pointer_moved(pos, InputTime::now());
         }
     }
 }

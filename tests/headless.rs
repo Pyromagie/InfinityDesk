@@ -2078,6 +2078,21 @@ fn programs_get_the_pointer_theme_and_size() {
 }
 
 #[test]
+fn a_window_opening_under_the_still_pointer_gets_it() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    // Where the first window opens (the left half), on empty canvas so far.
+    desk.input("move -400 0");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    let pointer = (0..50).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        client.sync();
+        client.windows.pointer.clone()
+    });
+    assert!(pointer.is_some());
+}
+
+#[test]
 fn mod_middle_drag_pans_also_over_a_window() {
     // Without snapping the view in after the drag, to see the exact way.
     let desk = Desk::start("desk.animation { duration_ms = 0 } desk.snapping { view = false }");

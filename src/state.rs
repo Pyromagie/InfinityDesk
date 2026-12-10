@@ -150,6 +150,8 @@ pub struct InfinityDesk {
     /// Where the pointer is on the screen. Kept apart from its canvas position, which changes
     /// whenever the view moves underneath it.
     pub pointer_screen: Point<f64, Logical>,
+    /// What was under the pointer when it last moved (see `step_animations`).
+    pub pointer_under: Option<(WlSurface, Point<f64, Logical>)>,
     /// A bar or the lock a button was pressed on, with where it is on the screen: it keeps the
     /// pointer while the button is held (see `pointer_moved`).
     pub held_unzoomed: Option<(WlSurface, Point<f64, Logical>)>,
@@ -350,6 +352,7 @@ impl InfinityDesk {
             resize_hint: Vec::new(),
             cursor: CursorIcon::Default,
             pointer_screen: (0.0, 0.0).into(),
+            pointer_under: None,
             held_unzoomed: None,
             pen_held: None,
             touch_pan: None,
