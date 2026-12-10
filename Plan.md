@@ -240,12 +240,12 @@ Echte Fehler
 
 Kleine Fehler
 4. ✅ (`b1d73ad`, `7704095`) Bei einem Tastenkürzel bekommt das Programm das Loslassen der Taste, aber nicht das Drücken (bestätigt mit Mod+Links). niri merkt sich unterdrückte Tasten.
-5. Vorlagen-Menü offen und ein Programm geht ins Vollbild: der Vollbild-Zustand bleibt hängen (`start_fullscreen` schließt das Menü nicht).
-6. Letztes Fenster geschlossen: Tastatur-Fokus bleibt auf dem geschlossenen Fenster (kein `refocus`).
-7. Ein freier Vorlagen-Platz geht verloren, wenn ein Fenster vor dem ersten Bild wieder zugeht.
-8. Alt+Tab mit einem Klick dazwischen: die Reihenfolge der zuletzt benutzten Fenster stimmt danach nicht.
-9. `infinitydesk msg`: sind alle Dateihandles belegt (EMFILE), dreht die Annahme-Schleife und belegt die CPU.
-10. Virtuelle Tastatur (wtype) überschreibt Modifikatoren, die auf der echten Tastatur gehalten werden; `typing_keymap` wird auch bei fehlerhafter Belegung gesetzt.
+5. ✅ (`087fe75`) Vorlagen-Menü offen und ein Programm geht ins Vollbild: der Vollbild-Zustand bleibt hängen (`start_fullscreen` schließt das Menü nicht).
+6. ✅ (`bbdccf3`) Letztes Fenster geschlossen: Tastatur-Fokus bleibt auf dem geschlossenen Fenster (kein `refocus`).
+7. ✅ (`184a319`) Ein freier Vorlagen-Platz geht verloren, wenn ein Fenster vor dem ersten Bild wieder zugeht.
+8. ✅ (`64420b6`, der Klick ist die Wahl) Alt+Tab mit einem Klick dazwischen: die Reihenfolge der zuletzt benutzten Fenster stimmt danach nicht.
+9. ✅ (`5b11c8c`, mit `prlimit` geprüft: 100 % → 0 % CPU) `infinitydesk msg`: sind alle Dateihandles belegt (EMFILE), dreht die Annahme-Schleife und belegt die CPU.
+10. ✅ (`typing_keymap` nur bei Erfolg; Modifikatoren bewusst gelassen: wie bei sway gelten die des Geräts, das zuletzt etwas schickte, und sauber getrennt ginge es nur mit einem zweiten Tastaturzustand. Smithay prüft die Belegung schon beim Empfang, der Fehlerfall ist kaum erreichbar) Virtuelle Tastatur (wtype) überschreibt Modifikatoren, die auf der echten Tastatur gehalten werden; `typing_keymap` wird auch bei fehlerhafter Belegung gesetzt.
 11. Winzige Reste: ein beim Ziehen geschlossenes Fenster kann beim Monitorwechsel wieder in `resizing` landen; ein beim Auswahl-Ziehen geschlossenes Fenster kommt in die Auswahl zurück.
 12. Die Tests ohne Bildschirm benutzen die Tastaturbelegung des PCs (bei Pyro ist Taste 12 „ß“, auf GitHub „-“). Tests mit Tasten sollen `layout = "us"` setzen.
 13. Noch nicht am Code geprüft (aus den Haiku-Funden): Sperre beendet die Übersicht nicht; Übersicht zählt das Schließen des aktiven Fensters als Auswahl; Monitorwechsel beendet Vollbild auch, wenn er abgelehnt wird; Stifttaste über einem Programm gedrückt, woanders losgelassen; genestet zeigt „Zeiger versteckt“ den Pfeil des Hosts; wlr-output-management meldet zwei Protokollfehler nicht; Screenshot über einen Auflösungswechsel; Testeingaben mit unsinnigen Werten; Rahmen am Bildschirmrand bei Bruch-Skalierung; Zoom 0 bzw. NaN vor der ersten Bildschirmgröße oder bei Pinch mit Faktor 0.
@@ -253,7 +253,7 @@ Kleine Fehler
 Entscheidungen (Pyro, 10.12.2026, alle Empfehlungen)
 - ✅ (`b32801a`; sie docken an den alten Platz des Vollbild-Fensters an) Vollbild: neue Fenster öffnen **hinter** dem Vollbild und werden als „will Aufmerksamkeit“ (`urgent`) markiert; das Vollbild bleibt. Dialoge des Vollbild-Programms selbst erscheinen davor (wie Hyprland). Ersetzt „jedes neue Fenster beendet das Vollbild“.
 - ✅ (`28bf7ee`) Mod+Shift+E: **zweimal drücken** innerhalb von 3 s. Der erste Druck zeigt einen roten Rahmen um den Bildschirm; kommt kein zweiter, passiert nichts.
-- ✅ (10.12.2026; beim Start 5 s verzögert, damit der Benachrichtigungsdienst schon läuft; geprüft mit einem Ersatzdienst im privaten D-Bus) Config-Fehler: zusätzlich zum Log eine **Desktop-Benachrichtigung** (freedesktop, wie `notify-send`) und ein Ereignis **`config.error`** für Skripte und Leisten. InfinityDesk zeichnet selbst keinen Text.
+- ✅ (`0698c44`; beim Start 5 s verzögert, damit der Benachrichtigungsdienst schon läuft; geprüft mit einem Ersatzdienst im privaten D-Bus) Config-Fehler: zusätzlich zum Log eine **Desktop-Benachrichtigung** (freedesktop, wie `notify-send`) und ein Ereignis **`config.error`** für Skripte und Leisten. InfinityDesk zeichnet selbst keinen Text.
 
 Lücken (keine Fehler, bei Bedarf)
 - Monitore melden Hersteller, Modell und Seriennummer als „Unknown“ (kein EDID): kanshi und Leisten können sie nicht am Modell erkennen.

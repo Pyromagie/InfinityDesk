@@ -207,8 +207,10 @@ impl InfinityDesk {
                 keyboard.set_xkb_config(self, xkb.to_smithay())
             }
         };
+        // Failed: the layout in use stays, and so does what it is noted as.
         if let Err(err) = result {
             tracing::warn!("Changing the keyboard layout failed: {err:?}");
+            return;
         }
         self.typing_keymap = id;
     }
