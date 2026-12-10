@@ -1877,6 +1877,31 @@ fn a_window_hidden_by_its_program_is_gone_until_it_shows_again() {
 }
 
 #[test]
+fn a_window_hidden_while_dragged_stays_gone() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    let listed =
+        "local s = '' for _, w in ipairs(desk.windows()) do s = s .. w.app_id .. ' ' end return s";
+    let hide = |client: &mut Client, i: usize| {
+        // Done with what came before (a program does not draw on old sizes once hidden).
+        client.sync();
+        client.windows.list[i].surface.attach(None, 0, 0);
+        client.windows.list[i].surface.commit();
+        client.sync();
+    };
+    // The cluster is dragged (Mod + left button on one), two hides on the way.
+    desk.input(&format!(
+        "move -300 0; key {MOD} down; button left down; move 50 0"
+    ));
+    hide(&mut client, 1);
+    desk.input(&format!("move 50 0; button left up; key {MOD} up"));
+    client.sync();
+    assert_eq!(desk.eval(listed), [r#""one ""#]);
+}
+
+#[test]
 fn quitting_by_key_takes_a_second_press() {
     let mut desk = Desk::start("");
     let quit =

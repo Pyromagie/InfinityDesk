@@ -76,7 +76,7 @@ use smithay::{
             protocol::wl_surface::WlSurface,
         },
     },
-    utils::{IsAlive, Logical, Point, Rectangle},
+    utils::{Logical, Point, Rectangle},
     wayland::{
         compositor::{CompositorClientState, CompositorState},
         cursor_shape::CursorShapeManagerState,
@@ -897,11 +897,16 @@ impl InfinityDesk {
         }
     }
 
+    /// Whether the window is on the canvas (not closed, not hidden by its program).
+    pub fn is_shown(&self, window: &Window) -> bool {
+        self.space.element_location(window).is_some()
+    }
+
     /// Puts a window somewhere by command: it glides there from where it is shown now, instead
     /// of jumping. Logic and input already use the new place.
     pub fn glide_window(&mut self, window: &Window, loc: Point<i32, Logical>) {
-        // Closed meanwhile (e.g. while dragged): it stays gone.
-        if !window.alive() {
+        // Closed or hidden meanwhile (e.g. while dragged): it stays gone.
+        if !self.is_shown(window) {
             return;
         }
         if let Some(old) = self.space.element_location(window)

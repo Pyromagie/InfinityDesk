@@ -14,7 +14,7 @@ use smithay::{
     output::Output,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size},
+    utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size},
     wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
 };
 
@@ -34,8 +34,8 @@ fn cluster_delta(
     pointer_delta: Point<i32, Logical>,
     snap: bool,
 ) -> Point<i32, Logical> {
-    // Windows closed on the way no longer count.
-    let initial: Vec<Rect> = (members.iter().filter(|m| m.window.alive()))
+    // Windows closed or hidden on the way no longer count.
+    let initial: Vec<Rect> = (members.iter().filter(|m| data.is_shown(&m.window)))
         .map(|m| m.initial_geo)
         .collect();
     let Some(bbox) = initial.iter().copied().reduce(|a, b| a.merge(b)) else {
@@ -179,7 +179,7 @@ impl InfinityDesk {
             rect.loc += shift;
             m.initial_loc = rect.loc;
             m.initial_geo = rect;
-            if rect.size != old.size {
+            if rect.size != old.size && self.is_shown(&m.window) {
                 self.resize_to(&m.window, rect, None);
                 self.window_glides.remove(&m.window);
             }
@@ -243,8 +243,8 @@ impl InfinityDesk {
     pub fn apply_toggle(&mut self, toggle: &Toggle, delta: Point<i32, Logical>) {
         let new = resize::apply(&toggle.rects, &toggle.follow, &toggle.min, delta);
         for ((window, f), rect) in toggle.windows.iter().zip(&toggle.follow).zip(new) {
-            // A window closed meanwhile stays gone.
-            if !window.alive() {
+            // A window closed or hidden meanwhile stays gone.
+            if !self.is_shown(window) {
                 continue;
             }
             if changes_size(f) {
@@ -519,8 +519,11 @@ impl PointerGrab<InfinityDesk> for DragGrab {
 
                 let snap = *speed < SNAP_MAX_SPEED;
                 let delta = cluster_delta(data, members, pointer_delta.to_i32_round(), snap);
-                // A window closed meanwhile stays gone.
-                for m in members.iter().filter(|m| m.window.alive()) {
+                // A window closed or hidden meanwhile stays gone.
+                for m in members.iter() {
+                    if !data.is_shown(&m.window) {
+                        continue;
+                    }
                     // Changing its size meanwhile (another monitor), it stays at the pointer.
                     if let Some(r) = data.resizing.get_mut(&m.window) {
                         r.rect.loc = m.initial_loc + delta;
@@ -564,7 +567,10 @@ impl PointerGrab<InfinityDesk> for DragGrab {
                     let geo = data.space.element_geometry(w);
                     geo.is_some_and(|g| g.overlaps(selection_box)) && !initial.contains(w)
                 });
-                let mut selected = initial.clone();
+                let mut selected: Vec<Window> = (initial.iter())
+                    .filter(|w| data.is_shown(w))
+                    .cloned()
+                    .collect();
                 selected.extend(inside.cloned());
                 data.selected = selected;
                 data.selection_box = Some(selection_box);

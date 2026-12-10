@@ -246,7 +246,6 @@ impl InfinityDesk {
         self.emit("window.close", &[window], None);
         self.selected.retain(|w| w != window);
         self.urgent.retain(|w| w != window);
-        self.resizing.remove(window);
         self.resize_hint.retain(|(w, _)| w != window);
         // The window docked to it nearest to its middle gets the keyboard if it had it.
         let middle = |w: &Window| self.space.element_geometry(w).map(|r| r.loc + r.size / 2);
@@ -261,6 +260,8 @@ impl InfinityDesk {
             self.resize_glide = None;
         }
         self.end_fullscreen_of(window);
+        // After fullscreen ended: that gives it its place back as a resize.
+        self.resizing.remove(window);
         for monitor in &mut self.monitor.list {
             monitor.layout_menu.take_if(|m| &m.window == window);
         }
