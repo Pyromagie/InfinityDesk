@@ -278,13 +278,19 @@ const SYSTEM_KEYBOARD: &str = "/etc/X11/xorg.conf.d/00-keyboard.conf";
 
 impl Xkb {
     /// The layout to use: what the config sets, the rest from the system layout. Without
-    /// `XKB_DEFAULT_LAYOUT` and a system layout, xkbcommon falls back to US.
+    /// `XKB_DEFAULT_LAYOUT` (xkbcommon reads it) and a system layout: US.
     pub fn with_system_default(&self) -> Xkb {
-        let system = match std::env::var_os("XKB_DEFAULT_LAYOUT") {
+        let env = std::env::var_os("XKB_DEFAULT_LAYOUT").filter(|v| !v.is_empty());
+        let system = match env {
             None => std::fs::read_to_string(SYSTEM_KEYBOARD).unwrap_or_default(),
             Some(_) => String::new(),
         };
-        self.or(&Xkb::from_x11_conf(&system))
+        let mut xkb = self.or(&Xkb::from_x11_conf(&system));
+        // Set but empty, xkbcommon would look for a layout named "" and fail.
+        if xkb.layout.is_empty() && env.is_none() {
+            xkb.layout = "us".into();
+        }
+        xkb
     }
 
     /// Fills what is not set from `other`. Layout and variant belong together.
