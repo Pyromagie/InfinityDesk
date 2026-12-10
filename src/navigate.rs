@@ -101,7 +101,7 @@ pub struct Overview {
     /// The view before (viewport position and zoom), to go back to.
     view: (Point<f64, Logical>, f64),
     /// The active window when it was opened; if another one gets chosen, the view goes there.
-    active: Option<Window>,
+    pub active: Option<Window>,
 }
 
 impl InfinityDesk {

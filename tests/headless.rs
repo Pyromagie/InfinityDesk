@@ -2495,6 +2495,22 @@ fn a_click_in_the_overview_chooses_the_window() {
     assert_eq!(desk.numbers("return desk.outputs()[1].view.zoom"), [1]);
 }
 
+#[test]
+fn closing_the_active_window_in_the_overview_chooses_nothing() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    client.open("three", "Three");
+    let view = "local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y), v.zoom";
+    let before = desk.numbers(view);
+    desk.eval("desk.run(desk.overview)");
+    client.close(2);
+    // Leaving the overview: back to the view before, not to the window that took over.
+    desk.eval("desk.run(desk.overview)");
+    assert_eq!(desk.numbers(view), before);
+}
+
 /// The name of the monitor the pointer is on.
 fn current(desk: &Desk) -> String {
     let code = "for _, o in ipairs(desk.outputs()) do if o.focused then return o.name end end";
