@@ -14,9 +14,10 @@ step further into two dimensions. Built in Rust on [Smithay](https://github.com/
 ![A cluster of three windows docked edge to edge, the active one framed](docs/cluster.png)
 *A cluster up close: windows docked edge to edge, the active one framed.*
 
-> **Status: early development.** InfinityDesk can be chosen as a session in your login screen
-> or tried as a window inside your current session. The standalone session is new
-> (several monitors untested on real hardware).
+> **Status: 0.1, the first release.** InfinityDesk can be chosen as a session in your login
+> screen or tried as a window inside your current session. It is in daily use on one monitor;
+> several monitors, monitors on more than one graphics card, graphics tablets and touchscreens
+> are not tested on real hardware yet.
 
 ## The idea
 
@@ -206,7 +207,8 @@ cargo run --release -- -c firefox    # with a program inside
   screen). Click empty space first for a free window: it goes into the left half of the screen.
   So two new windows fill the screen exactly.
 - **Fullscreen:** Mod + F (or the app itself, e.g. F11 in a browser) lets a window cover the
-  screen; its place in the cluster and the view are restored afterwards
+  screen; its place in the cluster and the view are restored afterwards. Windows of other
+  programs opened meanwhile wait behind it and want attention; its own dialogs come in front
 - **Keyboard navigation:** move the focus to the next window in a direction (also into the
   next cluster, the view follows), swap a window with its neighbor, toggle its size between
   half and full (the cluster stays closed), pan and zoom the view, center the active cluster,

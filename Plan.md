@@ -212,16 +212,16 @@ Pyros Auswahl: keine Titelleisten, Rahmen ums aktive Fenster, abgerundete Ecken 
     - Veröffentlichung als Git-Tag `v0.1.0` und GitHub-Release mit kurzen Notizen (was geht, was ungetestet ist, Stabilitätsversprechen); Pyro pusht und klickt selbst
     - Installation gibt es schon (`install.sh`, Session-Eintrag, Portale)
 
-    **Testliste für Pyro (eigenständig, über den Login-Bildschirm):**
-    - [ ] Start, Mod+Enter, tippen, Fenster ziehen/andocken, Mod+Shift+E; Log `~/.local/state/infinitydesk.log` ohne Fehler
-    - [ ] Log zeigt `Explicit sync: on`; ein Spiel, Chrome/VS Code/Discord und ein X11-Programm flackern nicht
-    - [ ] Video in mpv läuft flüssig
-    - [ ] Strg+Alt+F3 und zurück, dann Mod+Enter und tippen: klemmt keine Taste (Strg/Alt)?
-    - [ ] Sperre (swaylock o. ä.) sperrt und entsperrt; Bildschirm aus (`desk.screens_off` oder Leerlauf) und wieder an
-    - [ ] Zweiter Monitor anstecken und abziehen (falls vorhanden), `desk.output` mit Auflösung/Bildrate
-    - [ ] wlsunset (Nachtlicht), wlopm (Monitor aus/an), wlr-randr (Auflösung wechseln)
-    - [ ] Spiel mit Mausfang (Maus bleibt im Fenster), `grim -c` (Zeiger im Bild), Bildschirm teilen in Firefox oder OBS
-    - [ ] Grafiktablett / Touchscreen, nur falls vorhanden
+    **Testliste für Pyro (eigenständig, über den Login-Bildschirm; Pyro 10.12.2026: alles geht, Spiele ohne Ruckler, Zeiger stimmen → Version 0.1):**
+    - [x] Start, Mod+Enter, tippen, Fenster ziehen/andocken, Mod+Shift+E; Log `~/.local/state/infinitydesk.log` ohne Fehler
+    - [x] Log zeigt `Explicit sync: on`; ein Spiel, Chrome/VS Code/Discord und ein X11-Programm flackern nicht
+    - [x] Video in mpv läuft flüssig
+    - [x] Strg+Alt+F3 und zurück, dann Mod+Enter und tippen: klemmt keine Taste (Strg/Alt)?
+    - [x] Sperre (swaylock o. ä.) sperrt und entsperrt; Bildschirm aus (`desk.screens_off` oder Leerlauf) und wieder an
+    - [ ] (nicht vorhanden, ungetestet) Zweiter Monitor anstecken und abziehen (falls vorhanden), `desk.output` mit Auflösung/Bildrate
+    - [x] wlsunset (Nachtlicht), wlopm (Monitor aus/an), wlr-randr (Auflösung wechseln)
+    - [x] Spiel mit Mausfang (Maus bleibt im Fenster), `grim -c` (Zeiger im Bild), Bildschirm teilen in Firefox oder OBS
+    - [ ] (nicht vorhanden, ungetestet) Grafiktablett / Touchscreen, nur falls vorhanden
 
 **Externes Code-Review (9.12.2026):** keine gravierenden Fehler.
 - ✅ Fenster außerhalb der Ansicht malen nur etwa einmal pro Sekunde (`c4fdf9d`, siehe oben)
