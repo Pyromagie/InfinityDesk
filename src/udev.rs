@@ -186,8 +186,9 @@ fn set_up_device(device: &mut InputDevice, config: &Config) {
     } else {
         return;
     };
+    // Common and harmless: media keys or virtual devices that also count as a mouse.
     if results.iter().any(|r| r.is_err()) {
-        tracing::warn!("{}: not every setting is supported", device.name());
+        tracing::debug!("{}: not every setting is supported", device.name());
     }
 }
 
