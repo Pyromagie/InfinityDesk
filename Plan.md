@@ -230,6 +230,37 @@ Pyros Auswahl: keine Titelleisten, Rahmen ums aktive Fenster, abgerundete Ecken 
 - ✅ Veraltete Kommentare („Provisional controls…“, „Alt+Shift“) und der deutsche Kommentar in `Cargo.toml` (9.12.2026)
 - Bewusst gelassen: `infinitydesk msg` wartet bis zu 1 s auf ein Programm, das die Antwort nicht abholt; `msg events` trennt eine zu langsame Leiste (dabei kann eine halbe Zeile ankommen). Betrifft nur fehlerhafte eigene Programme
 
+**Offene Fehler und Entscheidungen (Stand 10.12.2026, aus dem vollständigen Review und den Haiku-Funden vom 9.12.):**
+Pyro (10.12.2026): aufschreiben, noch nicht beheben. Reihenfolge zum Abarbeiten: 1, 4, 2, 3, dann der Rest.
+
+Echte Fehler
+1. Tastenkürzel gehen bei nicht-lateinischer Belegung nicht (bestätigt mit `us,ru`: Mod+Q schließt in Russisch nichts). InfinityDesk vergleicht das Zeichen der aktuellen Belegung statt der lateinischen Taste. Behebung wie niri: `raw_latin_sym_or_raw_current_sym` in `input.rs` `key()`.
+2. Ein Fenster, das sich versteckt statt sich zu schließen (z. B. ins Tray), bleibt als unsichtbarer „Geist“ (bestätigt): 0×0, ohne Namen, im Cluster, behält Tastatur-Fokus und `active`, steht in der Fensterliste. Taucht es wieder auf, bekommt es eine neue Größe statt der alten. Behebung wie niri: ohne Puffer aus Canvas und Cluster nehmen (wie beim Schließen, aber das Fenster bleibt), wieder als „noch nicht platziert“ führen.
+3. Beim Ziehen und Ablegen (Datei, Browser-Tab) wird kein Symbol gezeichnet: `dnd_requested` wirft das Bild weg.
+
+Kleine Fehler
+4. Bei einem Tastenkürzel bekommt das Programm das Loslassen der Taste, aber nicht das Drücken (bestätigt mit Mod+Links). niri merkt sich unterdrückte Tasten.
+5. Vorlagen-Menü offen und ein Programm geht ins Vollbild: der Vollbild-Zustand bleibt hängen (`start_fullscreen` schließt das Menü nicht).
+6. Letztes Fenster geschlossen: Tastatur-Fokus bleibt auf dem geschlossenen Fenster (kein `refocus`).
+7. Ein freier Vorlagen-Platz geht verloren, wenn ein Fenster vor dem ersten Bild wieder zugeht.
+8. Alt+Tab mit einem Klick dazwischen: die Reihenfolge der zuletzt benutzten Fenster stimmt danach nicht.
+9. `infinitydesk msg`: sind alle Dateihandles belegt (EMFILE), dreht die Annahme-Schleife und belegt die CPU.
+10. Virtuelle Tastatur (wtype) überschreibt Modifikatoren, die auf der echten Tastatur gehalten werden; `typing_keymap` wird auch bei fehlerhafter Belegung gesetzt.
+11. Winzige Reste: ein beim Ziehen geschlossenes Fenster kann beim Monitorwechsel wieder in `resizing` landen; ein beim Auswahl-Ziehen geschlossenes Fenster kommt in die Auswahl zurück.
+12. Die Tests ohne Bildschirm benutzen die Tastaturbelegung des PCs (bei Pyro ist Taste 12 „ß“, auf GitHub „-“). Tests mit Tasten sollen `layout = "us"` setzen.
+13. Noch nicht am Code geprüft (aus den Haiku-Funden): Sperre beendet die Übersicht nicht; Übersicht zählt das Schließen des aktiven Fensters als Auswahl; Monitorwechsel beendet Vollbild auch, wenn er abgelehnt wird; Stifttaste über einem Programm gedrückt, woanders losgelassen; genestet zeigt „Zeiger versteckt“ den Pfeil des Hosts; wlr-output-management meldet zwei Protokollfehler nicht; Screenshot über einen Auflösungswechsel; Testeingaben mit unsinnigen Werten; Rahmen am Bildschirmrand bei Bruch-Skalierung; Zoom 0 bzw. NaN vor der ersten Bildschirmgröße oder bei Pinch mit Faktor 0.
+
+Entscheidungen (Pyro, 10.12.2026, alle Empfehlungen)
+- Vollbild: neue Fenster öffnen **hinter** dem Vollbild und werden als „will Aufmerksamkeit“ (`urgent`) markiert; das Vollbild bleibt. Dialoge des Vollbild-Programms selbst erscheinen davor (wie Hyprland). Ersetzt „jedes neue Fenster beendet das Vollbild“.
+- Mod+Shift+E: **zweimal drücken** innerhalb von 3 s. Der erste Druck zeigt einen roten Rahmen um den Bildschirm; kommt kein zweiter, passiert nichts.
+- Config-Fehler: zusätzlich zum Log eine **Desktop-Benachrichtigung** (freedesktop, wie `notify-send`) und ein Ereignis **`config.error`** für Skripte und Leisten. InfinityDesk zeichnet selbst keinen Text.
+
+Lücken (keine Fehler, bei Bedarf)
+- Monitore melden Hersteller, Modell und Seriennummer als „Unknown“ (kein EDID): kanshi und Leisten können sie nicht am Modell erkennen.
+- Keine systemd-Sitzung (`graphical-session.target`): waybar, kanshi usw. als Dienste starten nicht von selbst.
+- Ziehen und Ablegen per Touchscreen wird abgebrochen; genestet fehlen ein selbst gezeichneter und ein versteckter Zeiger.
+- Protokolle, die Smithay schon kann: single-pixel-buffer (GTK4), fifo und commit-timing (gleichmäßigere Bilder bei Spielen), alpha-modifier, content-type, drm-lease (VR-Brillen), ext-foreign-toplevel-list, ext-image-copy-capture.
+
 ## 7b. Eigenständige Sitzung (begonnen 17.11.2026)
 
 - ✅ Start ohne `WAYLAND_DISPLAY`/`DISPLAY` (z. B. auf einer Text-Konsole) = eigenständig, sonst genestet als Fenster. Eigenständig ist **Mod = Super**, auch für die Maus-Gesten (Mod+Ziehen, Mod+Mausrad).
