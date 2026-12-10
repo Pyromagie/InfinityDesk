@@ -26,11 +26,12 @@ use crate::{
 
 /// Mouse buttons (linux/input-event-codes.h).
 pub const BTN_LEFT: u32 = 0x110;
+pub const BTN_MIDDLE: u32 = 0x112;
 /// Pixels a mouse wheel notch counts as (devices tell notches as 120 "v120" units).
 const WHEEL_NOTCH: f64 = 15.0;
 /// Zoom change per scrolled pixel (a mouse wheel notch is 15 px, about 14 %), times the
 /// `zoom_speed` from the config.
-const ZOOM_SPEED: f64 = 0.01;
+pub const ZOOM_SPEED: f64 = 0.01;
 /// How far (screen pixels) four fingers swipe up or down to open or close the overview.
 const OVERVIEW_SWIPE: f64 = 100.0;
 

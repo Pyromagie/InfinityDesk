@@ -249,6 +249,7 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 | Touchpad: pan the canvas        | Three-finger swipe (anywhere)                      |
 | Touchpad: overview              | Four-finger swipe up (open) / down (close)         |
 | Move a window and its cluster   | Mod + left-drag* on a window                       |
+| Zoom / pan while holding them   | Scroll / press the wheel and move                  |
 | Dock windows                    | Drag a window close to another one                 |
 | Detach a window from a cluster  | Mod + left-click, hold still briefly, then drag    |
 | Mark / unmark a window          | Mod + Shift + click*                               |

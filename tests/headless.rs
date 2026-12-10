@@ -2020,6 +2020,42 @@ fn mod_a_shows_only_the_active_window_where_the_cluster_does_not_fit() {
 }
 
 #[test]
+fn holding_a_window_the_wheel_zooms_and_pressed_moves_the_view() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 } desk.snapping { view = false }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    let one = desk.rect("one");
+    let zoom = || {
+        desk.eval("return desk.outputs()[1].view.zoom")[0]
+            .parse::<f64>()
+            .unwrap()
+    };
+    let view = "local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y)";
+    // Grabbed (from the middle of the screen onto its left half), then scrolled: zoomed out
+    // around the pointer, so the window stays under it and in its place on the canvas.
+    desk.input(&format!(
+        "move -400 0; key {MOD} down; button left down; scroll 0 2"
+    ));
+    let z = zoom();
+    assert!(z < 0.9, "{z}");
+    assert_eq!(desk.rect("one"), one);
+    // The wheel pressed: the view moves, the window stays on the canvas.
+    let before = desk.numbers(view);
+    desk.input("button middle down; move 100 0; button middle up");
+    assert_eq!(desk.rect("one"), one);
+    let after = desk.numbers(view);
+    assert!(
+        (after[0] - (before[0] - (100.0 / z) as i64)).abs() <= 1,
+        "{after:?}"
+    );
+    assert_eq!(after[1], before[1]);
+    // The wheel let go: the window follows the pointer again.
+    desk.input(&format!("move 100 0; button left up; key {MOD} up"));
+    let moved = desk.rect("one")[0] - one[0];
+    assert!((moved - (100.0 / z) as i64).abs() <= 1, "{moved}");
+}
+
+#[test]
 fn mod_middle_drag_pans_also_over_a_window() {
     // Without snapping the view in after the drag, to see the exact way.
     let desk = Desk::start("desk.animation { duration_ms = 0 } desk.snapping { view = false }");

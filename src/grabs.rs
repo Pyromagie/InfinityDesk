@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use smithay::{
+    backend::input::ButtonState,
     desktop::Window,
     input::pointer::{
         AxisFrame, ButtonEvent, CursorIcon, GestureHoldBeginEvent, GestureHoldEndEvent,
@@ -13,7 +14,7 @@ use smithay::{
     output::Output,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{IsAlive, Logical, Point, Rectangle, Size},
+    utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size},
     wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
 };
 
@@ -21,6 +22,7 @@ use crate::{
     InfinityDesk,
     canvas::ease_out,
     cluster::{Rect, snap_delta, touching},
+    input::{BTN_MIDDLE, ZOOM_SPEED},
     resize::{self, Edge, Follow},
     state::Resizing,
 };
@@ -326,6 +328,9 @@ enum DragKind {
         speed: f64,
         /// The monitor the pointer was on, and its size.
         monitor: (Option<Output>, Size<i32, Logical>),
+        /// While the wheel is pressed the view moves instead, the windows stay on the canvas:
+        /// pointer on the screen and view when it was pressed.
+        pan: Option<(Point<f64, Logical>, Point<f64, Logical>)>,
     },
     /// A window's size changes between half and full; its cluster neighbors follow. Which
     /// window and edges is decided on the first movement (see `choose_resize`); then the edges
@@ -395,6 +400,7 @@ impl DragGrab {
                 pressed,
                 speed: 0.0,
                 monitor: state.monitor.output_and_size(),
+                pan: None,
             },
         }
     }
@@ -465,7 +471,16 @@ impl PointerGrab<InfinityDesk> for DragGrab {
                 last,
                 speed,
                 monitor,
+                pan,
             } => {
+                // Wheel pressed: as when dragging empty canvas (see `DragKind::Pan`).
+                if let Some((start_screen, initial_viewport)) = *pan {
+                    let canvas = &mut data.monitor.canvas;
+                    let delta = (canvas.canvas_to_screen(event.location) - start_screen)
+                        .downscale(canvas.zoom());
+                    canvas.set_viewport_loc(initial_viewport - delta);
+                    return;
+                }
                 // Smoothed pointer speed: windows passing by quickly do not snap. (Another
                 // monitor shows another place: that jump is fast, too.)
                 let (last_pos, last_time) = *last;
@@ -585,6 +600,13 @@ impl PointerGrab<InfinityDesk> for DragGrab {
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
+        // Windows held: the wheel pressed moves the view.
+        if let DragKind::MoveWindows { pan, .. } = &mut self.kind
+            && event.button == BTN_MIDDLE
+        {
+            let view = (data.pointer_screen, data.monitor.canvas.viewport_loc());
+            *pan = (event.state == ButtonState::Pressed).then_some(view);
+        }
         if !handle.current_pressed().contains(&self.start_data.button) {
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
@@ -596,6 +618,28 @@ impl PointerGrab<InfinityDesk> for DragGrab {
         handle: &mut PointerInnerHandle<'_, InfinityDesk>,
         details: AxisFrame,
     ) {
+        // Windows held: scrolling zooms around the pointer, they stay under it.
+        if let DragKind::MoveWindows { pan, .. } = &mut self.kind {
+            if details.axis.1 != 0.0 {
+                let factor = (-details.axis.1 * ZOOM_SPEED * data.config.zoom_speed).exp();
+                let screen = data.pointer_screen;
+                let canvas = &mut data.monitor.canvas;
+                canvas.zoom_at(screen, factor);
+                // A pan going on goes on from here.
+                if pan.is_some() {
+                    *pan = Some((screen, canvas.viewport_loc()));
+                }
+                let location = canvas.screen_to_canvas(screen);
+                let serial = SERIAL_COUNTER.next_serial();
+                let event = MotionEvent {
+                    location,
+                    serial,
+                    time: details.time,
+                };
+                self.motion(data, handle, None, &event);
+            }
+            return;
+        }
         handle.axis(data, details)
     }
 
