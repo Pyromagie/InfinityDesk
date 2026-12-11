@@ -61,6 +61,7 @@ use crate::{
     monitor::FALLBACK_REFRESH,
     render::{Scene, bar_elements, desk_elements, dnd_icon_elements, lock_elements},
     screencopy::make_copies,
+    state::trusted,
 };
 
 /// After something happened, how long screens are still looked at after every frame: programs
@@ -319,7 +320,8 @@ pub fn init_udev(
     }
     let lending = (DrmNode::from_file(&fd).map_err(|e| e.to_string()))
         .and_then(|node| {
-            DrmLeaseState::new::<InfinityDesk>(&state.display_handle, &node)
+            // Raw access to the graphics card: not from a sandbox.
+            DrmLeaseState::new_with_filter::<InfinityDesk, _>(&state.display_handle, &node, trusted)
                 .map_err(|e| e.to_string())
         })
         .inspect_err(|err| tracing::warn!("Headsets (VR) cannot be lent: {err}"))
