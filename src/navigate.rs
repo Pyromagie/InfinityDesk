@@ -98,10 +98,8 @@ pub fn next_in(dir: Dir, from: &Rect, others: &[Rect]) -> Option<usize> {
 
 /// The overview (Mod+Tab) is open.
 pub struct Overview {
-    /// The view before (viewport position and zoom), to go back to.
+    /// The view before (viewport position and zoom), to go back to without an active window.
     view: (Point<f64, Logical>, f64),
-    /// The active window when it was opened; if another one gets chosen, the view goes there.
-    pub active: Option<Window>,
 }
 
 impl InfinityDesk {
@@ -270,18 +268,13 @@ impl InfinityDesk {
         self.glide_view(|c| c.focus_on(Rect::new((x, y).into(), (w, h).into())));
     }
 
-    /// Mod+Tab: zooms out until all windows fit on the screen. Again: back to the view before,
-    /// or, if another window was chosen meanwhile (click or Mod+arrow), to that window, shown
-    /// as desk.align shows it.
+    /// Mod+Tab: zooms out until all windows fit on the screen. Again: to the active window
+    /// (the one chosen meanwhile by click or Mod+arrow, else the one before), shown as
+    /// desk.align shows it; without one, back to the view before.
     pub fn toggle_overview(&mut self) {
         if let Some(overview) = self.monitor.overview.take() {
             self.emit("view.overview", &[], Some(false));
-            match self
-                .active
-                .clone()
-                .filter(|a| overview.active.as_ref() != Some(a))
-            {
-                // Chosen: shown as desk.align shows it.
+            match self.active {
                 Some(_) => self.align_cluster(),
                 None => self.glide_view(|c| c.set_view(overview.view.0, overview.view.1)),
             }
@@ -296,7 +289,6 @@ impl InfinityDesk {
         self.emit("view.overview", &[], Some(true));
         self.monitor.overview = Some(Overview {
             view: self.monitor.canvas.target(),
-            active: self.active.clone(),
         });
         let area = Rect::new(
             area.loc - Point::from((margin, margin)),

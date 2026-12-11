@@ -2579,18 +2579,23 @@ fn leaving_the_overview_aligns_like_mod_a() {
 }
 
 #[test]
-fn closing_the_active_window_in_the_overview_chooses_nothing() {
+fn leaving_the_overview_goes_to_the_active_window_even_if_none_was_chosen() {
     let desk = Desk::start("desk.animation { duration_ms = 0 }");
     let mut client = Client::connect(&desk);
     client.open("one", "One");
     client.open("two", "Two");
-    client.open("three", "Three");
     let view = "local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y), v.zoom";
+    let one = desk.rect("one");
+    // Zoomed out and away from the windows, nothing chosen in the overview: to their cluster
+    // at 1:1, as desk.align shows it.
+    desk.eval("desk.run(desk.zoom_out) desk.run(desk.zoom_out) desk.run(desk.pan('down'))");
+    desk.eval("desk.run(desk.overview) desk.run(desk.overview)");
+    assert_eq!(desk.numbers(view), [one[0] - 16, one[1] - 16, 1]);
+    // No active window: back to the view before.
+    desk.eval("desk.run(desk.pan('down'))");
+    desk.input("move 0 500; button left down; button left up");
     let before = desk.numbers(view);
-    desk.eval("desk.run(desk.overview)");
-    client.close(2);
-    // Leaving the overview: back to the view before, not to the window that took over.
-    desk.eval("desk.run(desk.overview)");
+    desk.eval("desk.run(desk.overview) desk.run(desk.overview)");
     assert_eq!(desk.numbers(view), before);
 }
 

@@ -282,9 +282,10 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 | Pan the view                    | Mod + Ctrl + Shift + arrow keys                    |
 | Zoom in / out (screen middle)   | Mod + Plus / Mod + Minus                           |
 | Center the active cluster       | Mod + C                                            |
-| Overview (all windows)          | Mod + Tab or Mod + O; again to go back, or to the  |
-|                                 | window chosen meanwhile (click or Mod + arrow),    |
-|                                 | the active cluster a gap from the top left corner. |
+| Overview (all windows)          | Mod + Tab or Mod + O; again to the active window   |
+|                                 | (chosen meanwhile by Mod + arrow, or the one       |
+|                                 | before) at 1:1, its cluster a gap from the top     |
+|                                 | left corner (no active window: back).              |
 |                                 | A click on a window (Mod may stay held) goes there |
 |                                 | at once; Mod + drag still moves windows            |
 | Recently used windows           | Alt + Tab (hold Alt; each Tab goes one further     |

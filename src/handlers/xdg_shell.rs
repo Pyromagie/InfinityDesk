@@ -279,15 +279,6 @@ impl InfinityDesk {
                     self.emit("window.focus", &[], None);
                 }
             }
-            // In the overview, the window that took over is not chosen by the user.
-            let active = self.active.clone();
-            for monitor in &mut self.monitor.list {
-                if let Some(overview) = &mut monitor.overview
-                    && overview.active.as_ref() == Some(window)
-                {
-                    overview.active = active.clone();
-                }
-            }
         }
     }
 
