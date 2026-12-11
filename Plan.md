@@ -253,7 +253,7 @@ Kleine Fehler
 
 Entscheidungen (Pyro, 10.12.2026, alle Empfehlungen)
 - ✅ (`b32801a`; sie docken an den alten Platz des Vollbild-Fensters an) Vollbild: neue Fenster öffnen **hinter** dem Vollbild und werden als „will Aufmerksamkeit“ (`urgent`) markiert; das Vollbild bleibt. Dialoge des Vollbild-Programms selbst erscheinen davor (wie Hyprland). Ersetzt „jedes neue Fenster beendet das Vollbild“.
-- ✅ (`28bf7ee`) Mod+Shift+E: **zweimal drücken** innerhalb von 3 s. Der erste Druck zeigt einen roten Rahmen um den Bildschirm; kommt kein zweiter, passiert nichts. Seit 11.12.2026 steht dazu in der Mitte „Press again to quit InfinityDesk“ (Pyro: der Rahmen allein erklärt zu wenig), auf einer Fläche in Hintergrundfarbe mit rotem Rand und den Ecken von `corner_radius`. Erste Schrift in InfinityDesk: ab_glyph (reines Rust), Schriftart über `fc-match sans-serif:bold`; ohne Schrift bleibt es beim Rahmen.
+- ✅ (`28bf7ee`) Mod+Shift+E: ~~**zweimal drücken** innerhalb von 3 s~~, seit 11.12.2026 (Pyro) **Mod+Shift+E, dann Enter**; jede andere Taste (auch Mod+Shift+E nochmal) bricht ab und geht nicht ans Programm, Modifier zählen nicht; keine Zeitgrenze mehr (wie niri). Mod+Shift+E zeigt einen roten Rahmen um den Bildschirm. Seit 11.12.2026 steht dazu in der Mitte „Press Enter to quit InfinityDesk, any other key to stay“ (Pyro: der Rahmen allein erklärt zu wenig), auf einer Fläche in Hintergrundfarbe mit rotem Rand und den Ecken von `corner_radius`. Erste Schrift in InfinityDesk: ab_glyph (reines Rust), Schriftart über `fc-match sans-serif:bold`; ohne Schrift bleibt es beim Rahmen.
 - ✅ (`0698c44`; beim Start 5 s verzögert, damit der Benachrichtigungsdienst schon läuft; geprüft mit einem Ersatzdienst im privaten D-Bus) Config-Fehler: zusätzlich zum Log eine **Desktop-Benachrichtigung** (freedesktop, wie `notify-send`) und ein Ereignis **`config.error`** für Skripte und Leisten. InfinityDesk zeichnet selbst keinen Text.
 
 Lücken (keine Fehler, bei Bedarf)
@@ -271,7 +271,7 @@ Lücken (keine Fehler, bei Bedarf)
 - ✅ Erste Stufe, so klein wie möglich: **eine Grafikkarte, ein Monitor** (die erste Karte mit angeschlossenem Monitor; bei Pyro die NVIDIA RTX 4070 SUPER mit DP-2), Auflösung des Monitors mit der höchsten Bildrate dort (bei Pyro 3440×1440 @ 175 Hz).
 - ✅ Mauszeiger zeichnet InfinityDesk selbst (Thema aus `XCURSOR_THEME`/`XCURSOR_SIZE`), auch die Zeiger der Programme (z. B. Text-Cursor in Firefox).
 - ✅ dmabuf: Programme geben ihre Bilder direkt als GPU-Puffer weiter.
-- ✅ Mod+Shift+E beendet InfinityDesk, seit 10.12.2026 erst beim zweiten Druck innerhalb von 3 s (der erste zeigt einen roten Rahmen; `desk.quit` aus Skripten beendet sofort). Strg+Alt+F1…F12 wechselt die Konsole.
+- ✅ Mod+Shift+E beendet InfinityDesk, seit 10.12.2026 erst nach Bestätigung (seit 11.12.2026 mit Enter; vorher ein zweiter Druck innerhalb von 3 s; `desk.quit` aus Skripten beendet sofort). Strg+Alt+F1…F12 wechselt die Konsole.
 - ✅ Login-Eintrag `resources/infinitydesk.desktop` (für den Login-Manager, wenn die Konsole klappt).
 - ✅ Maus-Einstellungen in der Config (21.11.2026, siehe 6c).
 - Pyro will (21.11.2026) alle vier: ✅ Maus-Einstellungen, ✅ Autostart, ✅ XWayland, mehrere Monitore (Bedienung entschieden, siehe Punkt 8; gebaut, sobald ein zweiter Bildschirm zum Testen da ist). Die Bildrate stimmt schon: eigenständig nimmt InfinityDesk die eigene Auflösung des Monitors mit der höchsten Bildrate dort.

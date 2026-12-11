@@ -1,7 +1,5 @@
 //! Keyboard and pointer input handling.
 
-use std::time::Instant;
-
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
@@ -25,7 +23,6 @@ use crate::{
     grabs::DragGrab,
     layout,
     resize::Edge,
-    state::QUIT_CONFIRM,
 };
 
 /// Mouse buttons (linux/input-event-codes.h).
@@ -59,6 +56,8 @@ enum KeyAction {
     Nothing,
     /// Ctrl+Alt+F1..F12: switch to another console (standalone).
     SwitchVt(i32),
+    /// After Mod+Shift+E: Enter quits (`true`), other keys stay (`false`).
+    Quit(bool),
     /// While the screen is locked: the key goes to the lock, past any grab (an input method
     /// that grabbed the keys must not read the password).
     ToLock,
@@ -289,6 +288,12 @@ impl InfinityDesk {
                 if locked {
                     return FilterResult::Intercept(KeyAction::ToLock);
                 }
+                // After Mod+Shift+E every key answers (modifiers do not count).
+                if state.quit_asked && !sym.is_modifier_key() {
+                    state.suppressed_keys.push(key);
+                    let enter = sym == Keysym::Return || sym == Keysym::KP_Enter;
+                    return FilterResult::Intercept(KeyAction::Quit(enter));
+                }
                 let result = match (state.monitor.layout_menu.is_some(), bound) {
                     // The template menu takes all keys while it is open; its own shortcut
                     // closes it again.
@@ -318,13 +323,13 @@ impl InfinityDesk {
             },
         );
         match action {
-            // Quitting by key takes a second press, so a slip of the hand closes nothing.
-            Some(KeyAction::Bind(Action::Quit)) => {
-                match self.quit_asked.take() {
-                    Some(t) if t.elapsed() < QUIT_CONFIRM => self.loop_signal.stop(),
-                    _ => self.quit_asked = Some(Instant::now()),
+            // Quitting by key asks first (Enter), so a slip of the hand closes nothing.
+            Some(KeyAction::Bind(Action::Quit)) => self.quit_asked = true,
+            Some(KeyAction::Quit(enter)) => {
+                self.quit_asked = false;
+                if enter {
+                    self.loop_signal.stop();
                 }
-                return;
             }
             Some(KeyAction::Bind(action)) => self.run(action),
             Some(KeyAction::Template(Some(t))) => self.choose_template(t, None),

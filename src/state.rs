@@ -12,9 +12,7 @@ const CONFIG_CHECK: Duration = Duration::from_secs(1);
 const PULSE_TIME: Duration = Duration::from_millis(350);
 /// How far the pulse grows outward (in pixels).
 const PULSE_GROW: f64 = 16.0;
-/// How long after a first Mod+Shift+E a second one quits.
-pub const QUIT_CONFIRM: Duration = Duration::from_secs(3);
-/// Meanwhile a red frame of that width runs around the screen.
+/// While quitting waits for Enter (after Mod+Shift+E), a red frame of that width runs around the screen.
 const QUIT_FRAME: i32 = 8;
 const QUIT_COLOR: [f32; 4] = [0.85, 0.15, 0.15, 1.0];
 /// Window borders can be grabbed this far outside a window (screen pixels) ...
@@ -167,9 +165,9 @@ pub struct InfinityDesk {
     pub suppressed_keys: Vec<smithay::input::keyboard::Keycode>,
     /// What a program drags along (see `render::dnd_icon_elements`).
     pub dnd_icon: Option<(WlSurface, Point<i32, Logical>)>,
-    /// When Mod+Shift+E was pressed once (a second press soon after quits).
-    pub quit_asked: Option<Instant>,
-    /// The message in the middle of the screen while quitting waits for the second press.
+    /// Mod+Shift+E was pressed: Enter quits, any other key stays.
+    pub quit_asked: bool,
+    /// The message in the middle of the screen while quitting waits for Enter.
     pub notice: crate::notice::Notice,
     /// Until when screens are looked at after every frame (see `wake`).
     pub awake_until: Instant,
@@ -384,7 +382,7 @@ impl InfinityDesk {
             pointer_under: None,
             suppressed_keys: Vec::new(),
             dnd_icon: None,
-            quit_asked: None,
+            quit_asked: false,
             notice: Default::default(),
             awake_until: Instant::now(),
             held_unzoomed: None,
@@ -825,10 +823,10 @@ impl InfinityDesk {
     /// The message in the middle of the screen (shown at `scale`), if there is one: after
     /// Mod+Shift+E, with the red of its frame.
     pub fn notice_look(&self, scale: f64) -> Option<crate::notice::Look> {
-        let asked = self.quit_asked.is_some_and(|t| t.elapsed() < QUIT_CONFIRM);
+        let asked = self.quit_asked;
         let (background, radius) = (self.config.background, self.config.corner_radius);
         asked.then_some((
-            "Press again to quit InfinityDesk",
+            "Press Enter to quit InfinityDesk, any other key to stay",
             scale,
             background,
             QUIT_COLOR,
@@ -840,7 +838,7 @@ impl InfinityDesk {
     /// windows (blue), the active window, the selection box and the "unlocked" pulse. A
     /// fullscreen window hides all but the first.
     pub fn outlines(&mut self) -> Vec<Outline> {
-        let asked = self.quit_asked.is_some_and(|t| t.elapsed() < QUIT_CONFIRM);
+        let asked = self.quit_asked;
         let mut outlines: Vec<Outline> = (asked.then(|| Outline {
             rect: Rectangle::from_size(self.monitor.canvas.screen_size()),
             grow: -QUIT_FRAME,

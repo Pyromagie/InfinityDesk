@@ -99,9 +99,9 @@ delete them too if you like.
 
 ### If something goes wrong
 
-- **Super + Shift + E** twice quits InfinityDesk and brings you back to the login screen (the first
-  press puts a red frame around the screen and says so in the middle; without a second press
-  within 3 s nothing happens).
+- **Super + Shift + E**, then **Enter** quits InfinityDesk and brings you back to the login screen
+  (Super + Shift + E puts a red frame around the screen and asks in the middle; any other key
+  stays).
 - **Ctrl + Alt + F2** (or F3 ... F6) switches to a text console. Log in there and run
   `pkill infinitydesk` to end it.
 - The log of the session is in `~/.local/state/infinitydesk.log`, the one of the session before
@@ -298,7 +298,7 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 | Arrange the cluster (templates) | Mod + R, then click a slot or press 1–5 (Esc)      |
 | Fullscreen on / off             | Mod + F                                            |
 | Switch to a text console        | Ctrl + Alt + F1 … F12 (standalone)                 |
-| Quit InfinityDesk               | Mod + Shift + E, twice within 3 s                  |
+| Quit InfinityDesk               | Mod + Shift + E, then Enter (other keys: stay)     |
 | Shortcuts back from a program   | Mod + Escape (it asked for all keys, e.g. a        |
 |                                 | virtual machine; again: it gets them back)         |
 

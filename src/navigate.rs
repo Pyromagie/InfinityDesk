@@ -367,12 +367,11 @@ impl InfinityDesk {
 
     /// Before each frame: gliding views move on (the pointer stays put on the screen), and
     /// windows that have arrived stop gliding.
-    /// Whether something moves on its own: a glide, the pulse, the red frame of Mod+Shift+E.
+    /// Whether something moves on its own: a glide or the pulse.
     pub fn animating(&self) -> bool {
         !self.window_glides.is_empty()
             || self.resize_glide.is_some()
             || self.pulse.is_some()
-            || (self.quit_asked).is_some_and(|t| t.elapsed() < crate::state::QUIT_CONFIRM)
             || self.monitor.list.iter().any(|m| m.canvas.gliding())
     }
 

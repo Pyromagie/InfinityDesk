@@ -1941,13 +1941,19 @@ fn nonsense_test_input_is_refused() {
 }
 
 #[test]
-fn quitting_by_key_takes_a_second_press() {
+fn quitting_by_key_asks_for_enter() {
     let mut desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
     let quit =
         format!("key {MOD} down; key 42 down; key 18 down; key 18 up; key 42 up; key {MOD} up");
-    desk.input(&quit);
+    // Another key stays (and does not reach the program), so does Mod+Shift+E again.
+    desk.input(&format!("{quit}; key 30 down; key 30 up; {quit}; {quit}"));
+    client.sync();
+    assert_eq!(client.windows.keys, [MOD, 42, 42, MOD].repeat(3));
     assert_eq!(desk.numbers("return 1"), [1]);
-    desk.input(&quit);
+    // Asked again, Enter quits.
+    desk.input(&format!("{quit}; key 28 down; key 28 up"));
     let ended = (0..100).any(|_| {
         std::thread::sleep(Duration::from_millis(20));
         desk.child.try_wait().unwrap().is_some()
