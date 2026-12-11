@@ -19,12 +19,13 @@ use smithay::{
         },
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind,
     },
-    utils::{Clock, Monotonic, Transform},
+    utils::{Clock, IsAlive, Monotonic, Transform},
     wayland::presentation::Refresh,
 };
 
 use crate::{
     InfinityDesk,
+    cursor::drawn_pointer,
     monitor::{FALLBACK_FRAME, FALLBACK_REFRESH},
     render::{Scene, bar_elements, desk_elements, dnd_icon_elements, lock_elements},
     screencopy::make_copies,
@@ -73,7 +74,7 @@ pub fn init_winit(
     // EGL then logs an error).
     let mut age_unknown = true;
     // Pointer image currently shown by the host.
-    let mut cursor = CursorIcon::Default;
+    let mut cursor = Some(CursorIcon::Default);
 
     event_loop
         .handle()
@@ -109,25 +110,39 @@ pub fn init_winit(
                     state.redraw_all = false;
                     damage_tracker = OutputDamageTracker::from_output(&output);
                 }
-                // Ours (resize arrows), else what the app asks for (as far as the host can show it).
-                let wanted = match &state.client_cursor {
-                    CursorImageStatus::Named(icon) if state.cursor == CursorIcon::Default => *icon,
-                    _ => state.cursor,
+                // Ours (resize arrows), else what the app asks for: the host draws named ones,
+                // hides it for us, and a pointer the app drew is drawn here.
+                let ours = state.cursor;
+                let (wanted, drawn) = match &state.client_cursor {
+                    _ if ours != CursorIcon::Default => (Some(ours), None),
+                    CursorImageStatus::Named(icon) => (Some(*icon), None),
+                    CursorImageStatus::Hidden => (None, None),
+                    CursorImageStatus::Surface(s) if s.alive() => (None, Some(s.clone())),
+                    CursorImageStatus::Surface(_) => (Some(ours), None),
                 };
                 if wanted != cursor {
                     cursor = wanted;
-                    backend.window().set_cursor(cursor.into());
+                    backend.window().set_cursor_visible(cursor.is_some());
+                    if let Some(icon) = cursor {
+                        backend.window().set_cursor(icon.into());
+                    }
                 }
                 let mut elements = Vec::new();
+                let mut drawn_cursor = 0;
                 let damage = match backend.bind() {
                     Ok((renderer, mut framebuffer)) => {
                         let scale = output.current_scale().fractional_scale();
+                        if let Some(surface) = &drawn {
+                            elements =
+                                drawn_pointer(renderer, surface, state.pointer_screen, scale);
+                            drawn_cursor = elements.len();
+                        }
                         if state.lock.is_some() {
-                            elements = lock_elements(renderer, &output, state.lock_surface());
+                            elements.extend(lock_elements(renderer, &output, state.lock_surface()));
                         } else {
                             let icon = state.dnd_icon.as_ref();
                             let pointer = state.pointer_screen;
-                            elements = dnd_icon_elements(renderer, icon, pointer, scale);
+                            elements.extend(dnd_icon_elements(renderer, icon, pointer, scale));
                             elements.extend(bar_elements(&mut bar_buffers, &bars, scale));
                             elements.extend(desk_elements(
                                 renderer,
@@ -184,7 +199,7 @@ pub fn init_winit(
                     // The next frame must not count as unchanged.
                     false => state.redraw_all = true,
                 }
-                // The host draws the pointer: screenshots are without it.
+                // The host draws the pointer (screenshots are without it), except one the app drew.
                 let background = state.background();
                 // After a copy the window's back buffer is no longer current: its age is unknown.
                 age_unknown = make_copies(
@@ -192,7 +207,7 @@ pub fn init_winit(
                     backend.renderer(),
                     &output,
                     &elements,
-                    0,
+                    drawn_cursor,
                     background,
                     changed,
                 );

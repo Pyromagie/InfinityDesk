@@ -18,6 +18,7 @@ use smithay::{
         },
     },
     input::pointer::{CursorIcon, CursorImageStatus, CursorImageSurfaceData},
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{IsAlive, Logical, Physical, Point, Size, Transform},
     wayland::compositor::with_states,
 };
@@ -143,21 +144,7 @@ impl Cursors {
             CursorImageStatus::Hidden => return Vec::new(),
             CursorImageStatus::Named(icon) => *icon,
             CursorImageStatus::Surface(surface) if surface.alive() => {
-                let hotspot = with_states(surface, |states| {
-                    let data = states.data_map.get::<CursorImageSurfaceData>();
-                    data.map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
-                });
-                let loc = (pos - hotspot.to_f64())
-                    .to_physical(self.scale)
-                    .to_i32_round();
-                return render_elements_from_surface_tree(
-                    renderer,
-                    surface,
-                    loc,
-                    self.scale,
-                    1.0,
-                    Kind::Cursor,
-                );
+                return drawn_pointer(renderer, surface, pos, self.scale);
             }
             CursorImageStatus::Surface(_) => CursorIcon::Default,
         };
@@ -179,4 +166,19 @@ impl Cursors {
         .map(|e| vec![DeskElement::Cursor(e)])
         .unwrap_or_default()
     }
+}
+
+/// A pointer the program drew itself, at `pos` (screen coordinates).
+pub fn drawn_pointer(
+    renderer: &mut GlesRenderer,
+    surface: &WlSurface,
+    pos: Point<f64, Logical>,
+    scale: f64,
+) -> Vec<DeskElement> {
+    let hotspot = with_states(surface, |states| {
+        let data = states.data_map.get::<CursorImageSurfaceData>();
+        data.map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
+    });
+    let loc = (pos - hotspot.to_f64()).to_physical(scale).to_i32_round();
+    render_elements_from_surface_tree(renderer, surface, loc, scale, 1.0, Kind::Cursor)
 }

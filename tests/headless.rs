@@ -352,8 +352,9 @@ struct Windows {
     list: Vec<TestWindow>,
     /// The surface with the keyboard, if it is one of this program.
     focus: Option<wl_surface::WlSurface>,
-    /// The surface under the pointer, if it is one of this program.
+    /// The surface under the pointer, if it is one of this program, and when it came.
     pointer: Option<wl_surface::WlSurface>,
+    pointer_serial: u32,
     /// When it got the keyboard.
     enter: u32,
     activation: Option<xdg_activation_v1::XdgActivationV1>,
@@ -858,12 +859,13 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Windows {
     ) {
         match event {
             wl_pointer::Event::Enter {
+                serial,
                 surface,
                 surface_x,
                 surface_y,
-                ..
             } => {
                 state.pointer = Some(surface);
+                state.pointer_serial = serial;
                 state.pointer_at = (surface_x, surface_y);
             }
             wl_pointer::Event::Motion {
@@ -4142,5 +4144,40 @@ fn pictures_for_a_time_wait_for_it() {
     assert!(
         waited > Duration::from_millis(200),
         "shown after {waited:?}"
+    );
+}
+
+#[test]
+fn a_pointer_drawn_by_the_program_gets_frames() {
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    // The window is on the left half; the pointer starts in the middle of the screen.
+    desk.input("move -300 0");
+    client.sync();
+    assert_eq!(
+        client.windows.pointer.as_ref(),
+        Some(&client.windows.list[0].surface)
+    );
+    // An animated pointer: it draws the next picture when told (a frame callback).
+    let qh = client.queue.handle();
+    let w = &client.windows;
+    let cursor = w.compositor.as_ref().unwrap().create_surface(&qh, ());
+    let serial = w.pointer_serial;
+    (w.wl_pointer.as_ref().unwrap()).set_cursor(serial, Some(&cursor), 0, 0);
+    client.windows.fill(&cursor, 16, 16, &qh);
+    cursor.frame(&qh, cursor.clone());
+    cursor.commit();
+    client.sync();
+    client.windows.frames = 0;
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(200) {
+        client.sync();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        client.windows.frames > 5,
+        "{} frames",
+        client.windows.frames
     );
 }

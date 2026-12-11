@@ -681,6 +681,19 @@ impl InfinityDesk {
                 Some(output.clone())
             });
         }
+        // A pointer the program drew, and the icon of a drag: animated ones go on.
+        let pointer = match &self.client_cursor {
+            CursorImageStatus::Surface(surface) => Some(surface),
+            _ => None,
+        };
+        for surface in pointer
+            .into_iter()
+            .chain(self.dnd_icon.as_ref().map(|(s, _)| s))
+        {
+            send_frames_surface_tree(surface, output, time, Some(Duration::ZERO), |_, _| {
+                Some(output.clone())
+            });
+        }
         self.release_fifo(output, time, &drawn);
         self.space.refresh();
         self.popups.cleanup();
