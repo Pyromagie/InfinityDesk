@@ -742,6 +742,7 @@ impl Config {
         // A script that keeps allocating (a growing table, `string.rep` with a huge count) gets an
         // error instead of taking all the memory of the machine with it.
         lua.set_memory_limit(LUA_MEMORY)?;
+        script::safeguard(&lua)?;
         lua.set_app_data(Config::default());
         let desk = lua.create_table()?;
         let sections: [(&str, Section); 10] = [

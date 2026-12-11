@@ -423,10 +423,12 @@ desk.output {
 -- Scripting: functions on keys and on events; desk.run carries out any key action right away.
 -- The Lua state stays loaded until the file changes, so variables keep their values between
 -- calls. print() writes to InfinityDesk's log. A function running longer than 100 ms is
--- stopped (loading the file: 1.5 s), and Lua gets at most 256 MiB of memory, so a mistake
--- cannot freeze the desktop. The time is checked between Lua steps, so one long call into
--- Lua's own library is not stopped halfway (string.find with a pattern like ("a*"):rep(20)
--- on a long text can take minutes).
+-- stopped (loading the file: 1.5 s), also inside pcall, and Lua gets at most 256 MiB of
+-- memory. os.execute and io.popen are refused (they would stop the desktop until the program
+-- ends; start programs with desk.spawn), and so is os.exit. That guards against mistakes, not
+-- against everything: the time is checked between Lua steps, so one long call into Lua's own
+-- library is not stopped halfway (string.find with a pattern like ("a*"):rep(20) on a long
+-- text can take minutes), and reading from a pipe or a slow file with io waits too.
 desk.bind("Mod+G", function()
   desk.run(desk.spawn("kitty"))
   desk.run(desk.center)

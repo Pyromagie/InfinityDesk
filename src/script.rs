@@ -218,6 +218,42 @@ pub fn notify_config_error(message: String, delay: Duration) {
     });
 }
 
+/// Set up in every Lua state before the config runs (see `safeguard`).
+const SAFEGUARD: &str = r#"
+local overdue = ...
+local raw_pcall, raw_xpcall, pack, unpack = pcall, xpcall, table.pack, table.unpack
+-- A function past its time is stopped, also where it catches errors itself.
+local function checked(r)
+  if not r[1] and overdue() then error(r[2], 0) end
+  return unpack(r, 1, r.n)
+end
+function pcall(...) return checked(pack(raw_pcall(...))) end
+function xpcall(f, handler, ...)
+  local function handle(e) if overdue() then return e end return handler(e) end
+  return checked(pack(raw_xpcall(f, handle, ...)))
+end
+local function refuse(name, instead)
+  return function() error(name .. " " .. instead, 2) end
+end
+local waits = "would stop the desktop until the program ends; use desk.run(desk.spawn(...))"
+os.execute = refuse("os.execute", waits)
+io.popen = refuse("io.popen", waits)
+os.exit = refuse("os.exit", "would quit InfinityDesk; use desk.run(desk.quit)")
+"#;
+
+/// When the Lua code running now has to stop (see `guarded`).
+struct Deadline(Instant);
+
+/// Keeps Lua from freezing the desktop: a function past its time is stopped even inside `pcall`
+/// and `xpcall`, and what waits for other programs (`os.execute`, `io.popen`) or quits
+/// InfinityDesk (`os.exit`) gives an error.
+pub fn safeguard(lua: &Lua) -> mlua::Result<()> {
+    let overdue = lua.create_function(|lua, ()| {
+        Ok((lua.app_data_ref::<Deadline>()).is_some_and(|d| Instant::now() >= d.0))
+    })?;
+    lua.load(SAFEGUARD).set_name("=safeguard").call(overdue)
+}
+
 /// Runs `f`, which calls into Lua; Lua code still running after `limit` is stopped with an error.
 pub fn guarded<R>(
     lua: &Lua,
@@ -225,6 +261,7 @@ pub fn guarded<R>(
     f: impl FnOnce() -> mlua::Result<R>,
 ) -> mlua::Result<R> {
     let deadline = Instant::now() + limit;
+    lua.set_app_data(Deadline(deadline));
     // The clock is looked at every 10 000 Lua steps: cheap, and still far below a millisecond.
     let triggers = HookTriggers::new().every_nth_instruction(10_000);
     lua.set_hook(triggers, move |_, _| match Instant::now() < deadline {
@@ -236,6 +273,7 @@ pub fn guarded<R>(
     })?;
     let result = f();
     lua.remove_hook();
+    lua.remove_app_data::<Deadline>();
     result
 }
 
@@ -650,10 +688,35 @@ mod tests {
     #[test]
     fn endless_loops_are_stopped() {
         let lua = Lua::new();
+        safeguard(&lua).unwrap();
         let limit = Duration::from_millis(20);
         let err = guarded(&lua, limit, || lua.load("while true do end").exec()).unwrap_err();
         assert!(err.to_string().contains("took longer than 20 ms"), "{err}");
         // Afterwards Lua runs normally again, without a limit.
         assert_eq!(lua.load("return 1 + 1").eval::<i32>().unwrap(), 2);
+        // Also where the function catches errors itself, over and over.
+        let caught = "while true do pcall(function() while true do end end) end";
+        let err = guarded(&lua, limit, || lua.load(caught).exec()).unwrap_err();
+        assert!(err.to_string().contains("took longer than 20 ms"), "{err}");
+        let caught = "while true do xpcall(function() while true do end end, print) end";
+        assert!(guarded(&lua, limit, || lua.load(caught).exec()).is_err());
+        // In time, pcall works as ever.
+        let normal = "return select('#', pcall(error, {}, 0)), pcall(function() return 1, 2 end)";
+        let values: (i32, bool, i32, i32) = lua.load(normal).eval().unwrap();
+        assert_eq!(values, (2, true, 1, 2));
+    }
+
+    #[test]
+    fn calls_that_would_stop_the_desktop_are_refused() {
+        let lua = Lua::new();
+        safeguard(&lua).unwrap();
+        for code in [
+            "os.execute('sleep 60')",
+            "io.popen('sleep 60')",
+            "os.exit()",
+        ] {
+            let err = lua.load(code).exec().unwrap_err().to_string();
+            assert!(err.contains("use desk."), "{code}: {err}");
+        }
     }
 }

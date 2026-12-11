@@ -227,6 +227,7 @@ Pyros Auswahl: keine Titelleisten, Rahmen ums aktive Fenster, abgerundete Ecken 
 - ✅ Fenster außerhalb der Ansicht malen nur etwa einmal pro Sekunde (`c4fdf9d`, siehe oben)
 - ✅ Ein Fenster, das sich beim Ziehen schließt, bleibt weg (`495afb6`; vorher setzte das Ziehen es wieder auf den Canvas)
 - ✅ Speicherlimit für Lua (9.12.2026): Config und Skripte zusammen höchstens 256 MiB; wer mehr will, bekommt einen Fehler, statt den Rechner vollzuschreiben (ohne Bildschirm getestet, `string.rep` mit 1 GiB)
+- ✅ Lua-Schutz (11.12.2026, aus einem Review): das Zeitlimit greift auch in `pcall`/`xpcall` (vorher fing eine `pcall`-Schleife den Stopp immer wieder ab); `os.execute` und `io.popen` (warten auf das Programm) und `os.exit` geben einen Fehler mit Hinweis auf `desk.spawn`/`desk.quit`. Bewusst offen: lange Aufrufe in Lua-Bibliotheken und Lesen aus Pipes mit `io`; die README sagt das jetzt ehrlich (vorher: „kann den Desktop nicht einfrieren“).
 - ✅ Veraltete Kommentare („Provisional controls…“, „Alt+Shift“) und der deutsche Kommentar in `Cargo.toml` (9.12.2026)
 - Bewusst gelassen: `infinitydesk msg` wartet bis zu 1 s auf ein Programm, das die Antwort nicht abholt; `msg events` trennt eine zu langsame Leiste (dabei kann eine halbe Zeile ankommen). Betrifft nur fehlerhafte eigene Programme
 
