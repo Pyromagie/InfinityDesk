@@ -890,19 +890,17 @@ fn monitor_names(edid: &[u8]) -> Option<(String, String, String)> {
     let make: String = [letter(10), letter(5), letter(0)].into_iter().collect();
     let product = u16::from_le_bytes([edid[10], edid[11]]);
     let number = u32::from_le_bytes([edid[12], edid[13], edid[14], edid[15]]);
-    // Four 18-byte descriptors; text ones start with 0, 0, 0, their kind, 0.
+    // Four 18-byte descriptors; text ones start with 0, 0, 0, their kind, 0. The text ends at a
+    // line break; only printable ASCII is kept (some monitors pad with zero bytes, which a
+    // Wayland string must not contain).
     let text = |kind: u8| {
-        (edid[54..126].chunks(18))
-            .find(|d| d[..3] == [0, 0, 0] && d[3] == kind)
-            .map(|d| {
-                String::from_utf8_lossy(&d[5..])
-                    .split('\n')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_string()
-            })
-            .filter(|t| !t.is_empty())
+        let d = (edid[54..126].chunks(18)).find(|d| d[..3] == [0, 0, 0] && d[3] == kind)?;
+        let line = d[5..].iter().take_while(|&&b| b != b'\n' && b != 0);
+        let text: String = line
+            .filter(|b| (b' '..=b'~').contains(b))
+            .map(|&b| b as char)
+            .collect();
+        Some(text.trim().to_string()).filter(|t| !t.is_empty())
     };
     let model = text(0xFC).unwrap_or_else(|| format!("0x{product:04X}"));
     let serial = (text(0xFF)).or_else(|| (number != 0).then(|| number.to_string()));
@@ -925,16 +923,20 @@ mod tests {
         let unnamed = ("ABC".into(), "0x1234".into(), "42".into());
         assert_eq!(names(&edid), unnamed);
         // A name and a serial in descriptors 2 and 3, ended by a line break and padded.
-        let mut text = |at: usize, kind: u8, t: &str| {
+        let text = |edid: &mut [u8], at: usize, kind: u8, t: &str| {
             edid[at + 3] = kind;
             edid[at + 5..at + 18].copy_from_slice(format!("{t:\x20<13}").as_bytes());
         };
-        text(72, 0xFC, "Screen 27\n");
-        text(90, 0xFF, "XY123\n");
+        text(&mut edid, 72, 0xFC, "Screen 27\n");
+        text(&mut edid, 90, 0xFF, "XY123\n");
         assert_eq!(
             names(&edid),
             ("ABC".into(), "Screen 27".into(), "XY123".into())
         );
+        // Padded with zero bytes, with a stray control byte inside.
+        text(&mut edid, 72, 0xFC, "Scr\x07een");
+        edid[72 + 5 + 7..72 + 18].fill(0);
+        assert_eq!(names(&edid).1, "Screen");
         assert_eq!(monitor_names(&edid[..100]), None);
     }
 
