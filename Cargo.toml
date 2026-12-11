@@ -1,6 +1,6 @@
 [package]
 name = "infinitydesk"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 # The oldest Rust that builds it (smol_str, from smithay, needs 1.89; clippy checks ours).
 rust-version = "1.89"

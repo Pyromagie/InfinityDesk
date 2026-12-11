@@ -14,7 +14,7 @@ step further into two dimensions. Built in Rust on [Smithay](https://github.com/
 ![A cluster of three windows docked edge to edge, the active one framed](docs/cluster.png)
 *A cluster up close: windows docked edge to edge, the active one framed.*
 
-> **Status: 0.1, the first release.** InfinityDesk can be chosen as a session in your login
+> **Status: 0.1.1.** InfinityDesk can be chosen as a session in your login
 > screen or tried as a window inside your current session. It is in daily use on one monitor;
 > several monitors, monitors on more than one graphics card, graphics tablets and touchscreens
 > are not tested on real hardware yet.
