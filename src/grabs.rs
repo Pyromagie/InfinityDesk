@@ -331,6 +331,9 @@ enum DragKind {
         /// While the wheel is pressed the view moves instead, the windows stay on the canvas:
         /// pointer on the screen and view when it was pressed.
         pan: Option<(Point<f64, Logical>, Point<f64, Logical>)>,
+        /// In the overview, the grabbed window until the pointer moves: let go before, it is
+        /// chosen as with a plain click (Mod can stay held).
+        click: Option<Window>,
     },
     /// A window's size changes between half and full; its cluster neighbors follow. Which
     /// window and edges is decided on the first movement (see `choose_resize`); then the edges
@@ -372,6 +375,7 @@ impl DragGrab {
         state.resizing.retain(|w, _| !cluster.contains(w));
         state.window_glides.retain(|w, _| !cluster.contains(w));
         let pressed = (cluster.len() > 1).then(Instant::now);
+        let click = state.monitor.overview.is_some().then(|| window.clone());
         let group: Vec<Window> = if state.selected.contains(&window) {
             let marked = cluster.iter().filter(|w| state.selected.contains(w));
             marked.cloned().collect()
@@ -401,6 +405,7 @@ impl DragGrab {
                 speed: 0.0,
                 monitor: state.monitor.output_and_size(),
                 pan: None,
+                click,
             },
         }
     }
@@ -472,6 +477,7 @@ impl PointerGrab<InfinityDesk> for DragGrab {
                 speed,
                 monitor,
                 pan,
+                click,
             } => {
                 // Wheel pressed: as when dragging empty canvas (see `DragKind::Pan`).
                 if let Some((start_screen, initial_viewport)) = *pan {
@@ -489,6 +495,13 @@ impl PointerGrab<InfinityDesk> for DragGrab {
                 let dt = last_time.elapsed().as_secs_f64().max(0.001);
                 *speed = (*speed + distance.x.hypot(distance.y) / dt) / 2.0;
                 *last = (event.location, Instant::now());
+                if click.is_some() {
+                    let moved = pointer_delta.x.hypot(pointer_delta.y) * data.monitor.canvas.zoom();
+                    if moved < HOLD_TOLERANCE {
+                        return;
+                    }
+                    *click = None;
+                }
 
                 // Decide on the first real movement: held still long enough -> just this window.
                 if let Some(time) = *pressed {
@@ -749,11 +762,22 @@ impl PointerGrab<InfinityDesk> for DragGrab {
             data.snap_view();
         }
         let DragKind::MoveWindows {
-            members, pressed, ..
+            members,
+            pressed,
+            click,
+            ..
         } = &self.kind
         else {
             return;
         };
+        // (Unless the overview was left or the window went away meanwhile.)
+        if let Some(window) =
+            (click.as_ref()).filter(|w| data.monitor.overview.is_some() && data.is_shown(w))
+        {
+            data.pulse = None;
+            data.choose_in_overview(window);
+            return;
+        }
         // Released without moving: no pulse anymore.
         if pressed.is_some() {
             data.pulse = None;

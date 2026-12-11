@@ -2531,6 +2531,38 @@ fn a_click_in_the_overview_chooses_the_window() {
 }
 
 #[test]
+fn a_click_with_mod_held_in_the_overview_chooses_the_window() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    let one = desk.rect("one");
+    // Mod stays held from Mod+Tab on; a little shake does not move the window.
+    desk.input(&format!(
+        "key {MOD} down; key 15 down; key 15 up; move -200 0; button left down; move 2 1; \
+         button left up"
+    ));
+    assert_eq!(desk.eval("return desk.focused().app_id"), [r#""one""#]);
+    assert_eq!(desk.numbers("return desk.outputs()[1].view.zoom"), [1]);
+    assert_eq!(desk.rect("one"), one);
+    // The overview is closed: Tab opens it again.
+    desk.input("key 15 down; key 15 up");
+    assert_eq!(
+        desk.eval("return desk.outputs()[1].view.zoom < 1"),
+        ["true"]
+    );
+    // Dragged, the window moves and the overview stays.
+    desk.input(&format!(
+        "button left down; move 40 0; button left up; key {MOD} up"
+    ));
+    assert_ne!(desk.rect("one"), one);
+    assert_eq!(
+        desk.eval("return desk.outputs()[1].view.zoom < 1"),
+        ["true"]
+    );
+}
+
+#[test]
 fn leaving_the_overview_aligns_like_mod_a() {
     let desk = Desk::start("desk.animation { duration_ms = 0 }");
     let mut client = Client::connect(&desk);
