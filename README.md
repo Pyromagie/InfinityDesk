@@ -176,7 +176,12 @@ cargo run --release -- -c firefox    # with a program inside
   only once the program's GPU has finished it. NVIDIA needs this, or games, Chrome/Electron and
   X11 programs flicker; the log says `Explicit sync: on`
 - **Frame timing** (presentation-time): programs hear when their frame was on the screen
-  (standalone: the moment the graphics card reports), so videos and games run more evenly
+  (standalone: the moment the graphics card reports), so videos and games run more evenly.
+  Pictures can wait until the one before was shown (fifo: games with vsync) or for a time
+  (commit-timing: video players); out of sight they go through about once a second
+- **Smaller protocols** programs use when they are there: single-pixel-buffer (one-color areas
+  without memory, GTK 4), alpha-modifier (see-through pictures), content-type (a program says
+  it shows a game or a video; not used yet)
 - **Dialogs of other programs** (xdg-foreign): a portal's file dialog (Firefox, Flatpak programs)
   opens as the dialog of the window it is for, in its middle
 - **All keys for one program** (keyboard-shortcuts-inhibit): a virtual machine or remote desktop

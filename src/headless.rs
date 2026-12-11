@@ -45,6 +45,7 @@ pub fn init_headless(
         .handle()
         .insert_source(Timer::immediate(), move |_, _, state| {
             state.step_animations();
+            state.release_timed(frame);
             let outputs: Vec<Output> = match state.screens_off {
                 true => Vec::new(),
                 false => (state.monitor.outputs())

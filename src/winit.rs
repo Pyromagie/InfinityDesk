@@ -100,6 +100,8 @@ pub fn init_winit(
                 };
                 age_unknown = false;
                 state.step_animations();
+                // The nested window looks again after each frame anyway.
+                state.release_timed(FALLBACK_FRAME);
                 let bars = state.bars();
                 let outlines = state.outlines();
                 let offsets = state.window_offsets();

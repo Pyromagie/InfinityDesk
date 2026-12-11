@@ -19,6 +19,7 @@ mod ipc;
 mod layout;
 mod monitor;
 mod navigate;
+mod pacing;
 mod render;
 mod resize;
 mod screencopy;

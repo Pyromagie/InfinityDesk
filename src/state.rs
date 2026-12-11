@@ -78,9 +78,13 @@ use smithay::{
     },
     utils::{Logical, Point, Rectangle},
     wayland::{
+        alpha_modifier::AlphaModifierState,
+        commit_timing::CommitTimingManagerState,
         compositor::{CompositorClientState, CompositorState},
+        content_type::ContentTypeState,
         cursor_shape::CursorShapeManagerState,
         dmabuf::DmabufState,
+        fifo::FifoManagerState,
         fractional_scale::FractionalScaleManagerState,
         idle_inhibit::IdleInhibitManagerState,
         idle_notify::IdleNotifierState,
@@ -101,6 +105,7 @@ use smithay::{
             xdg::{XdgShellState, decoration::XdgDecorationState},
         },
         shm::ShmState,
+        single_pixel_buffer::SinglePixelBufferState,
         socket::ListeningSocketSource,
         tablet_manager::TabletManagerState,
         text_input::TextInputManagerState,
@@ -112,7 +117,7 @@ use smithay::{
 };
 
 /// How often windows out of sight may draw (like niri: a little less than a second).
-const UNSEEN_FRAMES: Duration = Duration::from_millis(995);
+pub const UNSEEN_FRAMES: Duration = Duration::from_millis(995);
 
 /// The complete compositor state.
 pub struct InfinityDesk {
@@ -312,6 +317,14 @@ impl InfinityDesk {
         CursorShapeManagerState::new::<Self>(&dh);
         // Graphics tablets: pens with pressure and tilt (see tablet.rs).
         TabletManagerState::new::<Self>(&dh);
+        // Pictures that wait for the one before (Vulkan games with vsync) or for a time (video
+        // players), see pacing.rs; one-color pictures without memory (GTK 4); how much of a
+        // picture shines through; what a picture shows (game, video).
+        FifoManagerState::new::<Self>(&dh);
+        CommitTimingManagerState::new::<Self>(&dh);
+        SinglePixelBufferState::new::<Self>(&dh);
+        AlphaModifierState::new::<Self>(&dh);
+        ContentTypeState::new::<Self>(&dh);
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
         IdleInhibitManagerState::new::<Self>(&dh);
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, trusted);
@@ -634,6 +647,7 @@ impl InfinityDesk {
         let several = self.monitor.list.len() > 1;
         let viewport =
             (self.monitor.position(output)).map(|i| self.monitor.list[i].canvas.viewport());
+        let mut drawn = Vec::new();
         for window in self.space.elements() {
             // Programs learn which monitors show their window (wl_surface.enter and leave), by
             // what each really shows: zoomed out, more than its own size.
@@ -660,12 +674,14 @@ impl InfinityDesk {
             window.send_frame(output, time, Some(UNSEEN_FRAMES), |_, _| {
                 seen.then(|| output.clone())
             });
+            drawn.push((window.clone(), seen));
         }
         for layer in layer_map_for_output(output).layers() {
             layer.send_frame(output, time, Some(Duration::ZERO), |_, _| {
                 Some(output.clone())
             });
         }
+        self.release_fifo(output, time, &drawn);
         self.space.refresh();
         self.popups.cleanup();
         // The space knows no outputs (we tell windows ourselves), so it does not tidy them.

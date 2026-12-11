@@ -53,6 +53,7 @@ use crate::{
     InfinityDesk,
     config::{Config, OutputMode, OutputSettings},
     cursor::Cursors,
+    monitor::FALLBACK_FRAME,
     monitor::FALLBACK_REFRESH,
     render::{Scene, bar_elements, desk_elements, dnd_icon_elements, lock_elements},
     screencopy::make_copies,
@@ -680,9 +681,12 @@ impl InfinityDesk {
         output: &Output,
         pointer: Option<Point<f64, Logical>>,
     ) {
+        let frame_time = (self.screen(crtc)).map_or(FALLBACK_FRAME, |s| s.frame_time);
+        let timed = self.release_timed(frame_time);
         // Looked at again after this frame only for a while after something happened, or while
-        // something moves on its own; otherwise nothing wakes the loop until the next event.
-        let awake = Instant::now() < self.awake_until || self.animating();
+        // something moves on its own or waits for its time; otherwise nothing wakes the loop
+        // until the next event.
+        let awake = Instant::now() < self.awake_until || self.animating() || timed;
         let bars = self.bars();
         let outlines = self.outlines();
         let offsets = self.window_offsets();

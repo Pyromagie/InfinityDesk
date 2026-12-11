@@ -29,6 +29,12 @@ use wayland_client::{
         wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch,
     },
 };
+use wayland_protocols::wp::commit_timing::v1::client::{
+    wp_commit_timer_v1::WpCommitTimerV1, wp_commit_timing_manager_v1::WpCommitTimingManagerV1,
+};
+use wayland_protocols::wp::fifo::v1::client::{
+    wp_fifo_manager_v1::WpFifoManagerV1, wp_fifo_v1::WpFifoV1,
+};
 use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
     zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1 as ShortcutsManager,
     zwp_keyboard_shortcuts_inhibitor_v1::{
@@ -378,6 +384,9 @@ struct Windows {
     holding: bool,
     constraints: Option<ZwpPointerConstraintsV1>,
     relative_manager: Option<ZwpRelativePointerManagerV1>,
+    /// Like a game with vsync, or a video player: pictures that wait.
+    fifo: Option<WpFifoManagerV1>,
+    timing: Option<WpCommitTimingManagerV1>,
     power: Option<zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1>,
     /// Like wlopm: whether the monitor asked about is on (`None`: failed).
     powered: Option<Option<bool>>,
@@ -780,6 +789,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Windows {
                 "zwlr_foreign_toplevel_manager_v1" => {
                     state.window_list = Some((registry.clone(), name));
                 }
+                "wp_fifo_manager_v1" => state.fifo = Some(registry.bind(name, 1, qh, ())),
+                "wp_commit_timing_manager_v1" => {
+                    state.timing = Some(registry.bind(name, 1, qh, ()));
+                }
                 "wp_security_context_manager_v1" => {
                     state.security = Some(registry.bind(name, 1, qh, ()));
                 }
@@ -997,6 +1010,10 @@ impl Dispatch<wl_touch::WlTouch, ()> for Windows {
 }
 
 delegate_noop!(Windows: ignore ZwpTabletManagerV2);
+delegate_noop!(Windows: WpFifoManagerV1);
+delegate_noop!(Windows: WpFifoV1);
+delegate_noop!(Windows: WpCommitTimingManagerV1);
+delegate_noop!(Windows: WpCommitTimerV1);
 delegate_noop!(Windows: ignore ZwpTabletV2);
 
 impl Dispatch<ZwpTabletSeatV2, ()> for Windows {
@@ -4045,5 +4062,85 @@ fn a_finger_in_the_overview_chooses_the_window() {
     assert!(
         client.windows.touch.is_empty(),
         "the finger is not passed on"
+    );
+}
+
+/// Waits up to 3 s until `app_id`'s window is `w` wide.
+fn wait_for_width(desk: &Desk, app_id: &str, w: i64) -> Duration {
+    let start = Instant::now();
+    while desk.rect(app_id)[2] != w {
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{app_id} stays {:?}",
+            desk.rect(app_id)
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    start.elapsed()
+}
+
+#[test]
+fn pictures_waiting_for_the_one_before_are_shown() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("game", "Game");
+    client.open("hidden", "Hidden");
+    let qh = client.queue.handle();
+    let fifo = client.windows.fifo.clone().unwrap();
+    // Like Vulkan with vsync: each picture waits until the one before was shown.
+    for (i, app_id) in [(0, "game"), (1, "hidden")] {
+        let surface = client.windows.list[i].surface.clone();
+        let picture = fifo.get_fifo(&surface, &qh, ());
+        for w in [300, 310, 320] {
+            picture.set_barrier();
+            picture.wait_barrier();
+            client.windows.fill(&surface, w, 200, &qh);
+            client.sync();
+        }
+        wait_for_width(&desk, app_id, 320);
+        // Hidden by its program after a picture that is waited for: shown again all the same.
+        if i == 1 {
+            picture.set_barrier();
+            client.windows.fill(&surface, 330, 200, &qh);
+            surface.attach(None, 0, 0);
+            surface.commit();
+            client.sync();
+            // It starts over (see the test on hidden windows), waiting for the picture before.
+            picture.wait_barrier();
+            client.windows.list[1].toplevel.set_app_id("hidden".into());
+            surface.commit();
+            let start = Instant::now();
+            while desk.eval("return find('hidden') ~= nil") != ["true"] {
+                assert!(start.elapsed() < Duration::from_secs(3), "stays hidden");
+                client.sync();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+}
+
+#[test]
+fn pictures_for_a_time_wait_for_it() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("video", "Video");
+    let qh = client.queue.handle();
+    let surface = client.windows.list[0].surface.clone();
+    let timer = (client.windows.timing.as_ref().unwrap()).get_timer(&surface, &qh, ());
+    // A video player: the next picture belongs on screen in 300 ms.
+    let mut now = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+    let at = Duration::new(now.tv_sec as u64, now.tv_nsec as u32) + Duration::from_millis(300);
+    let secs = at.as_secs();
+    timer.set_timestamp((secs >> 32) as u32, secs as u32, at.subsec_nanos());
+    client.windows.fill(&surface, 300, 200, &qh);
+    client.sync();
+    let waited = wait_for_width(&desk, "video", 300);
+    assert!(
+        waited > Duration::from_millis(200),
+        "shown after {waited:?}"
     );
 }
