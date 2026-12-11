@@ -9,12 +9,13 @@ use smithay::{
         InputEvent, InputTime, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
         PointerMotionEvent,
     },
+    desktop::Window,
     input::{
         keyboard::{FilterResult, KeyboardSource, Keysym, Layout, ModifiersState},
         pointer::{AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent},
     },
     reexports::wayland_server::{Resource, protocol::wl_surface::WlSurface},
-    utils::{Logical, Point, SERIAL_COUNTER},
+    utils::{Logical, Point, SERIAL_COUNTER, Serial},
     wayland::shell::wlr_layer::Layer,
 };
 
@@ -428,72 +429,115 @@ impl InfinityDesk {
             && !fullscreen
             && !locked
         {
-            let mods = keyboard.modifier_state();
-            let alt = self.config.mod_key().held(&mods);
-            let bound = self.mouse_bind(Key::Button(button), &mods, clicked.is_none());
-            let start_data = GrabStartData {
-                focus: None,
-                button,
-                location,
-            };
-
-            // A window border (also a bit outside the window) is grabbed to resize it.
-            let borders = match !alt && button == BTN_LEFT && bound != Some(Action::DragPan) {
-                true => self.borders_under(location),
-                false => Vec::new(),
-            };
-            if bound == Some(Action::DragPan) {
-                let grab = DragGrab::pan(self, start_data);
-                pointer.set_grab(self, grab, serial, Focus::Clear);
-            } else if let Some((window, _)) = borders.first() {
-                self.focus_window(&window.clone());
-                let grab = DragGrab::resize(self, start_data, borders, mods.shift);
-                pointer.set_grab(self, grab, serial, Focus::Clear);
-            } else if let Some(window) = clicked {
-                self.focus_window(&window);
-                if bound == Some(Action::DragSelect) {
-                    self.toggle_selected(window);
-                } else if bound == Some(Action::DragMove) {
-                    let grab = DragGrab::move_window(self, start_data, window);
-                    pointer.set_grab(self, grab, serial, Focus::Clear);
-                } else if bound == Some(Action::DragResize) {
-                    // Anywhere in the window: the pulling direction decides which edges
-                    // move (see `choose_resize`), the nearest corner first.
-                    let geo = self.space.element_geometry(&window).unwrap();
-                    let near = |p: f64, start: i32, len: i32| p < (start + len / 2) as f64;
-                    let near = [
-                        near(location.x, geo.loc.x, geo.size.w),
-                        near(location.y, geo.loc.y, geo.size.h),
-                    ];
-                    let edge = |start: bool| if start { Edge::Start } else { Edge::End };
-                    let borders = [(true, true), (false, true), (true, false), (false, false)]
-                        .map(|(x, y)| (window.clone(), [edge(near[0] == x), edge(near[1] == y)]))
-                        .to_vec();
-                    let grab = DragGrab::resize(self, start_data, borders, mods.shift);
-                    pointer.set_grab(self, grab, serial, Focus::Clear);
-                }
-            } else {
-                self.space.elements().for_each(|w| {
-                    w.set_activated(false);
-                });
-                self.space.elements().for_each(|w| {
-                    w.toplevel().unwrap().send_pending_configure();
-                });
-                if self.active.take().is_some() {
-                    self.emit("window.focus", &[], None);
-                }
-                self.refocus();
-                if bound == Some(Action::DragSelect) {
-                    let grab = DragGrab::select(self, start_data);
-                    pointer.set_grab(self, grab, serial, Focus::Clear);
-                } else if bound == Some(Action::DragMove) {
-                    self.selected.clear();
-                    let grab = DragGrab::pan(self, start_data);
-                    pointer.set_grab(self, grab, serial, Focus::Clear);
-                }
-            }
+            self.press_on_canvas(button, location, clicked, serial);
         }
 
+        self.pass_button(button, button_state, time, location, deliver, serial)
+    }
+
+    /// A press on the canvas that InfinityDesk may take itself: a window border (resize), a
+    /// mouse binding (move, resize or mark a window, pan, a selection box), or empty space
+    /// (nothing is active any more).
+    fn press_on_canvas(
+        &mut self,
+        button: u32,
+        location: Point<f64, Logical>,
+        clicked: Option<Window>,
+        serial: Serial,
+    ) {
+        let pointer = self.seat.get_pointer().unwrap();
+        let mods = self.seat.get_keyboard().unwrap().modifier_state();
+        let alt = self.config.mod_key().held(&mods);
+        let bound = self.mouse_bind(Key::Button(button), &mods, clicked.is_none());
+        let start_data = GrabStartData {
+            focus: None,
+            button,
+            location,
+        };
+
+        // A window border (also a bit outside the window) is grabbed to resize it.
+        let borders = match !alt && button == BTN_LEFT && bound != Some(Action::DragPan) {
+            true => self.borders_under(location),
+            false => Vec::new(),
+        };
+        if bound == Some(Action::DragPan) {
+            let grab = DragGrab::pan(self, start_data);
+            pointer.set_grab(self, grab, serial, Focus::Clear);
+        } else if let Some((window, _)) = borders.first() {
+            self.focus_window(&window.clone());
+            let grab = DragGrab::resize(self, start_data, borders, mods.shift);
+            pointer.set_grab(self, grab, serial, Focus::Clear);
+        } else if let Some(window) = clicked {
+            self.focus_window(&window);
+            if bound == Some(Action::DragSelect) {
+                self.toggle_selected(window);
+            } else if bound == Some(Action::DragMove) {
+                let grab = DragGrab::move_window(self, start_data, window);
+                pointer.set_grab(self, grab, serial, Focus::Clear);
+            } else if bound == Some(Action::DragResize) {
+                let borders = self.edges_toward(&window, location);
+                let grab = DragGrab::resize(self, start_data, borders, mods.shift);
+                pointer.set_grab(self, grab, serial, Focus::Clear);
+            }
+        } else {
+            self.unfocus();
+            if bound == Some(Action::DragSelect) {
+                let grab = DragGrab::select(self, start_data);
+                pointer.set_grab(self, grab, serial, Focus::Clear);
+            } else if bound == Some(Action::DragMove) {
+                self.selected.clear();
+                let grab = DragGrab::pan(self, start_data);
+                pointer.set_grab(self, grab, serial, Focus::Clear);
+            }
+        }
+    }
+
+    /// Mod + right-drag anywhere in a window: every corner can move, the nearest one first;
+    /// the pulling direction decides (see `choose_resize`).
+    fn edges_toward(
+        &self,
+        window: &Window,
+        location: Point<f64, Logical>,
+    ) -> Vec<(Window, [Edge; 2])> {
+        let geo = self.space.element_geometry(window).unwrap();
+        let near = |p: f64, start: i32, len: i32| p < (start + len / 2) as f64;
+        let near = [
+            near(location.x, geo.loc.x, geo.size.w),
+            near(location.y, geo.loc.y, geo.size.h),
+        ];
+        let edge = |start: bool| if start { Edge::Start } else { Edge::End };
+        [(true, true), (false, true), (true, false), (false, false)]
+            .map(|(x, y)| (window.clone(), [edge(near[0] == x), edge(near[1] == y)]))
+            .to_vec()
+    }
+
+    /// A click on empty space: no window is active any more.
+    fn unfocus(&mut self) {
+        self.space.elements().for_each(|w| {
+            w.set_activated(false);
+        });
+        self.space.elements().for_each(|w| {
+            w.toplevel().unwrap().send_pending_configure();
+        });
+        if self.active.take().is_some() {
+            self.emit("window.focus", &[], None);
+        }
+        self.refocus();
+    }
+
+    /// The button goes on to whatever has the pointer (a program, a bar, the lock), unless
+    /// `deliver` is false and nothing of InfinityDesk's own holds the pointer. Whether
+    /// something holds the pointer now.
+    fn pass_button(
+        &mut self,
+        button: u32,
+        button_state: ButtonState,
+        time: InputTime,
+        location: Point<f64, Logical>,
+        deliver: bool,
+        serial: Serial,
+    ) -> bool {
+        let pointer = self.seat.get_pointer().unwrap();
         // A pen on a program that understands pens: the program gets the tip on its own, but
         // a drag of InfinityDesk's own still needs it.
         if !deliver && !pointer.is_grabbed() {
