@@ -164,6 +164,8 @@ pub struct InfinityDesk {
     pub dnd_icon: Option<(WlSurface, Point<i32, Logical>)>,
     /// When Mod+Shift+E was pressed once (a second press soon after quits).
     pub quit_asked: Option<Instant>,
+    /// Until when screens are looked at after every frame (see `wake`).
+    pub awake_until: Instant,
     /// A bar or the lock a button was pressed on, with where it is on the screen: it keeps the
     /// pointer while the button is held (see `pointer_moved`).
     pub held_unzoomed: Option<(WlSurface, Point<f64, Logical>)>,
@@ -368,6 +370,7 @@ impl InfinityDesk {
             suppressed_keys: Vec::new(),
             dnd_icon: None,
             quit_asked: None,
+            awake_until: Instant::now(),
             held_unzoomed: None,
             pen_held: None,
             touch_pan: None,
@@ -447,6 +450,7 @@ impl InfinityDesk {
                     unsafe {
                         display.get_mut().dispatch_clients(state).unwrap();
                     }
+                    state.wake();
                     Ok(PostAction::Continue)
                 },
             )
@@ -461,6 +465,7 @@ impl InfinityDesk {
         let Some(path) = Config::path() else {
             return;
         };
+        self.wake();
         match Config::read(&path) {
             Ok(config) => self.apply_config(config),
             Err(err) => {

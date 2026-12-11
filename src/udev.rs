@@ -4,7 +4,11 @@
 //! One graphics card with all its monitors, each at its own resolution with the highest refresh
 //! rate it offers there. Monitors can come and go while running.
 
-use std::{error::Error, path::Path, time::Duration};
+use std::{
+    error::Error,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
@@ -53,6 +57,10 @@ use crate::{
     render::{Scene, bar_elements, desk_elements, dnd_icon_elements, lock_elements},
     screencopy::make_copies,
 };
+
+/// After something happened, how long screens are still looked at after every frame: programs
+/// out of sight get their next frame only about once a second (`UNSEEN_FRAMES`).
+const AWAKE: Duration = Duration::from_millis(1500);
 
 /// With each frame, it keeps whether it was drawn while the screen is locked.
 type Compositor = DrmCompositor<
@@ -354,6 +362,7 @@ pub fn init_udev(
             && active
         {
             state.update_screens();
+            state.wake();
         }
     })?;
 
@@ -555,6 +564,45 @@ impl InfinityDesk {
         udev.drm.set_gamma(crtc, red, green, blue)
     }
 
+    /// Something happened (a program, input, a command, the config): the screens are drawn soon
+    /// if anything changed, and looked at after every frame for a while (see `AWAKE`).
+    pub fn wake(&mut self) {
+        self.awake_until = Instant::now() + AWAKE;
+        let screens = self.udev.iter().flat_map(|udev| &udev.screens);
+        let idle: Vec<crtc::Handle> = (screens.filter(|s| !s.frame_pending && !s.redraw_planned))
+            .map(|s| s.crtc)
+            .collect();
+        for crtc in idle {
+            self.plan_redraw(crtc, Duration::ZERO);
+        }
+    }
+
+    /// Draws a screen after `delay`, once even if planned several times.
+    fn plan_redraw(&mut self, crtc: crtc::Handle, delay: Duration) {
+        let Some(udev) = self.udev.as_mut() else {
+            return;
+        };
+        let Some(screen) = udev.screens.iter_mut().find(|s| s.crtc == crtc) else {
+            return;
+        };
+        if screen.redraw_planned {
+            return;
+        }
+        screen.redraw_planned = true;
+        let planned = udev
+            .handle
+            .insert_source(Timer::from_duration(delay), move |_, _, state| {
+                if let Some(screen) = state.screen(crtc) {
+                    screen.redraw_planned = false;
+                }
+                state.render_screen(crtc);
+                TimeoutAction::Drop
+            });
+        if planned.is_err() {
+            screen.redraw_planned = false;
+        }
+    }
+
     /// Draws all screens again (standalone), which also switches them on.
     pub fn wake_screens(&mut self) {
         let screens = self.udev.iter().flat_map(|udev| &udev.screens);
@@ -613,6 +661,9 @@ impl InfinityDesk {
         output: &Output,
         pointer: Option<Point<f64, Logical>>,
     ) {
+        // Looked at again after this frame only for a while after something happened, or while
+        // something moves on its own; otherwise nothing wakes the loop until the next event.
+        let awake = Instant::now() < self.awake_until || self.animating();
         let bars = self.bars();
         let outlines = self.outlines();
         let offsets = self.window_offsets();
@@ -710,19 +761,10 @@ impl InfinityDesk {
         if failed {
             screen.compositor.reset_buffers();
         }
-        if !screen.frame_pending && !screen.redraw_planned {
-            screen.redraw_planned = true;
-            let timer = Timer::from_duration(screen.frame_time);
-            let planned = udev.handle.insert_source(timer, move |_, _, state| {
-                if let Some(screen) = state.screen(crtc) {
-                    screen.redraw_planned = false;
-                }
-                state.render_screen(crtc);
-                TimeoutAction::Drop
-            });
-            if planned.is_err() {
-                screen.redraw_planned = false;
-            }
+        // Not shown: tried again after a frame.
+        if !screen.frame_pending && (awake || failed) {
+            let frame_time = screen.frame_time;
+            self.plan_redraw(crtc, frame_time);
         }
         // What is shown already looks like that.
         if locked && unchanged {

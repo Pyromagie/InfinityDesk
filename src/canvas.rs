@@ -75,6 +75,10 @@ impl Canvas {
         (self.viewport_loc, self.zoom)
     }
 
+    pub fn gliding(&self) -> bool {
+        self.glide.is_some()
+    }
+
     /// Where the view is going: the end of a glide, else where it is.
     pub fn target(&self) -> View {
         self.glide.as_ref().map_or(self.view(), |g| g.to)

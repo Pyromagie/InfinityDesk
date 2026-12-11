@@ -45,6 +45,7 @@ impl CompositorHandler for InfinityDesk {
                 state
                     .client_compositor_state(&client)
                     .blocker_cleared(state, &dh);
+                state.wake();
                 Ok(())
             });
             if waiting.is_ok() {

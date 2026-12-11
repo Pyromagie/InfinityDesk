@@ -96,6 +96,7 @@ impl InfinityDesk {
     }
 
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
+        self.wake();
         self.activity(&event);
         match event {
             InputEvent::Keyboard { event, .. } => self.key::<I>(event),

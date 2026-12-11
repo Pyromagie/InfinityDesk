@@ -109,6 +109,7 @@ fn serve(handle: &LoopHandle<'static, InfinityDesk>, stream: UnixStream) -> std:
             _ => Err(format!("unknown request: {request}")),
         };
         answer(stream, reply);
+        state.wake();
         Ok(PostAction::Remove)
     });
     let token = inserted.map_err(|err| err.error)?;
