@@ -179,6 +179,8 @@ cargo run --release -- -c firefox    # with a program inside
   (standalone: the moment the graphics card reports), so videos and games run more evenly.
   Pictures can wait until the one before was shown (fifo: games with vsync) or for a time
   (commit-timing: video players); out of sight they go through about once a second
+- **VR headsets** (drm-lease; standalone): a headset is no screen of the canvas; a VR runtime
+  (Monado, SteamVR) borrows it and draws on it itself
 - **Smaller protocols** programs use when they are there: single-pixel-buffer (one-color areas
   without memory, GTK 4), alpha-modifier (see-through pictures), content-type (a program says
   it shows a game or a video; not used yet)

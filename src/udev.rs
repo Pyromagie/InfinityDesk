@@ -18,7 +18,7 @@ use smithay::{
         },
         drm::{
             DrmDevice, DrmDeviceFd, DrmDeviceNotifier, DrmEvent, DrmEventMetadata, DrmEventTime,
-            DrmNode,
+            DrmNode, PlaneInfo,
             compositor::{DrmCompositor, FrameFlags},
             exporter::gbm::GbmFramebufferExporter,
         },
@@ -44,6 +44,10 @@ use smithay::{
     utils::{Clock, DeviceFd, Logical, Monotonic, Point},
     wayland::{
         dmabuf::DmabufFeedbackBuilder,
+        drm_lease::{
+            DrmLease, DrmLeaseBuilder, DrmLeaseHandler, DrmLeaseRequest, DrmLeaseState,
+            LeaseRejected,
+        },
         drm_syncobj::{DrmSyncobjHandler, DrmSyncobjState, supports_syncobj_eventfd},
         presentation::Refresh,
     },
@@ -85,6 +89,11 @@ pub struct Udev {
     handle: LoopHandle<'static, InfinityDesk>,
     /// Explicit sync (linux-drm-syncobj), if the graphics card can: see `DrmSyncobjHandler`.
     syncobj: Option<DrmSyncobjState>,
+    /// Lending (drm-lease): headsets (VR) are no screens of the canvas; a program can borrow
+    /// one with the display controller kept for it (see `DrmLeaseHandler`).
+    lending: Option<DrmLeaseState>,
+    headsets: Vec<(connector::Handle, crtc::Handle)>,
+    lent: Vec<DrmLease>,
 }
 
 /// A connected monitor.
@@ -115,6 +124,54 @@ struct Screen {
 impl DrmSyncobjHandler for InfinityDesk {
     fn drm_syncobj_state(&mut self) -> Option<&mut DrmSyncobjState> {
         self.udev.as_mut()?.syncobj.as_mut()
+    }
+}
+
+/// A program (a VR runtime such as Monado or SteamVR) borrows a headset: it gets the connector,
+/// its display controller and planes, and draws on it itself until it gives it back.
+impl DrmLeaseHandler for InfinityDesk {
+    fn drm_lease_state(&mut self, _node: DrmNode) -> &mut DrmLeaseState {
+        // The global exists only with `lending`.
+        (self.udev.as_mut().and_then(|u| u.lending.as_mut())).expect("drm-lease without lending")
+    }
+
+    fn lease_request(
+        &mut self,
+        _node: DrmNode,
+        request: DrmLeaseRequest,
+    ) -> Result<DrmLeaseBuilder, LeaseRejected> {
+        let udev = self.udev.as_ref().ok_or_else(LeaseRejected::default)?;
+        let mut builder = DrmLeaseBuilder::new(&udev.drm);
+        for connector in request.connectors {
+            let (_, crtc) = (udev.headsets.iter().find(|h| h.0 == connector))
+                .ok_or_else(LeaseRejected::default)?;
+            builder.add_connector(connector);
+            builder.add_crtc(*crtc);
+            let planes = udev.drm.planes(crtc).map_err(LeaseRejected::with_cause)?;
+            let claim = |plane: &PlaneInfo| {
+                let claim = udev.drm.claim_plane(plane.handle, *crtc)?;
+                Some((plane.handle, claim))
+            };
+            let (primary, claimed) =
+                (planes.primary.iter().find_map(claim)).ok_or_else(LeaseRejected::default)?;
+            builder.add_plane(primary, claimed);
+            if let Some((cursor, claimed)) = planes.cursor.iter().find_map(claim) {
+                builder.add_plane(cursor, claimed);
+            }
+        }
+        Ok(builder)
+    }
+
+    fn new_active_lease(&mut self, _node: DrmNode, lease: DrmLease) {
+        if let Some(udev) = &mut self.udev {
+            udev.lent.push(lease);
+        }
+    }
+
+    fn lease_destroyed(&mut self, _node: DrmNode, lease: u32) {
+        if let Some(udev) = &mut self.udev {
+            udev.lent.retain(|l| l.id() != lease);
+        }
     }
 }
 
@@ -260,6 +317,13 @@ pub fn init_udev(
         Some(_) => tracing::info!("Explicit sync: on"),
         None => tracing::info!("Explicit sync: the graphics card cannot do it"),
     }
+    let lending = (DrmNode::from_file(&fd).map_err(|e| e.to_string()))
+        .and_then(|node| {
+            DrmLeaseState::new::<InfinityDesk>(&state.display_handle, &node)
+                .map_err(|e| e.to_string())
+        })
+        .inspect_err(|err| tracing::warn!("Headsets (VR) cannot be lent: {err}"))
+        .ok();
     let gbm = GbmDevice::new(fd)?;
     // SAFETY: no other code here opens EGL displays (which could close smithay's from under it).
     let egl = unsafe { EGLDisplay::new(gbm.clone())? };
@@ -316,6 +380,11 @@ pub fn init_udev(
                 tracing::info!("Paused: another console is shown");
                 udev.libinput.suspend();
                 udev.drm.pause();
+                // Lent headsets go back: the graphics card is not ours meanwhile.
+                udev.lent.clear();
+                if let Some(lending) = &mut udev.lending {
+                    lending.suspend();
+                }
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("Back from another console");
@@ -324,6 +393,9 @@ pub fn init_udev(
                 }
                 if let Err(err) = udev.drm.activate(false) {
                     tracing::warn!("The screen could not be taken back: {err}");
+                }
+                if let Some(lending) = &mut udev.lending {
+                    lending.resume::<InfinityDesk>();
                 }
                 // The other console may have changed the screen setup.
                 for screen in &mut udev.screens {
@@ -378,6 +450,9 @@ pub fn init_udev(
         screens: Vec::new(),
         handle,
         syncobj,
+        lending,
+        headsets: Vec::new(),
+        lent: Vec::new(),
     });
     state.update_screens();
     if state.monitor.output.is_none() {
@@ -389,18 +464,56 @@ pub fn init_udev(
 }
 
 impl Udev {
+    /// A property of a connector, as the graphics card has it.
+    fn property(&self, connector: connector::Handle, name: &str) -> Option<property::RawValue> {
+        let properties = self.drm.get_properties(connector).ok()?;
+        properties.iter().find_map(|(p, value)| {
+            let info = self.drm.get_property(*p).ok()?;
+            (info.name().to_bytes() == name.as_bytes()).then_some(*value)
+        })
+    }
+
     /// What a monitor says about itself (EDID), as the graphics card read it.
     fn edid(&self, connector: connector::Handle) -> Option<Vec<u8>> {
-        let properties = self.drm.get_properties(connector).ok()?;
-        let is_edid = |p: &property::Handle| {
-            let info = self.drm.get_property(*p);
-            info.is_ok_and(|i| i.name().to_bytes() == b"EDID")
-        };
-        let (_, blob) = properties.iter().find(|(p, _)| is_edid(p))?;
-        self.drm
-            .get_property_blob(*blob)
-            .ok()
-            .filter(|b| !b.is_empty())
+        let blob = self.property(connector, "EDID")?;
+        (self.drm.get_property_blob(blob).ok()).filter(|b| !b.is_empty())
+    }
+
+    /// Headsets (VR) say they are not for the desktop.
+    fn is_headset(&self, connector: connector::Handle) -> bool {
+        self.property(connector, "non-desktop") == Some(1)
+    }
+
+    fn crtc_is_free(&self, crtc: crtc::Handle) -> bool {
+        self.screens.iter().all(|s| s.crtc != crtc) && self.headsets.iter().all(|h| h.1 != crtc)
+    }
+
+    /// A headset was connected: programs may borrow it.
+    fn add_headset(&mut self, connector: &connector::Info) -> Result<(), Box<dyn Error>> {
+        let name = format!(
+            "{}-{}",
+            connector.interface().as_str(),
+            connector.interface_id()
+        );
+        let res = self.drm.resource_handles()?;
+        let crtc = (connector.encoders().iter())
+            .filter_map(|e| self.drm.get_encoder(*e).ok())
+            .flat_map(|e| res.filter_crtcs(e.possible_crtcs()))
+            .find(|crtc| self.crtc_is_free(*crtc))
+            .ok_or("no display controller (CRTC) is free for it")?;
+        let (make, model, _) = (self.edid(connector.handle()).as_deref())
+            .and_then(monitor_names)
+            .unwrap_or_default();
+        tracing::info!("Headset {name} ({make} {model}): for programs to borrow (VR)");
+        self.headsets.push((connector.handle(), crtc));
+        if let Some(lending) = &mut self.lending {
+            lending.add_connector::<InfinityDesk>(
+                connector.handle(),
+                name,
+                format!("{make} {model}"),
+            );
+        }
+        Ok(())
     }
 
     /// Sets up a newly connected monitor.
@@ -419,7 +532,7 @@ impl Udev {
         let crtc = (connector.encoders().iter())
             .filter_map(|e| self.drm.get_encoder(*e).ok())
             .flat_map(|e| res.filter_crtcs(e.possible_crtcs()))
-            .find(|crtc| self.screens.iter().all(|s| s.crtc != *crtc))
+            .find(|crtc| self.crtc_is_free(*crtc))
             .ok_or("no display controller (CRTC) is free for it")?;
 
         let settings = config.output(&name);
@@ -517,10 +630,19 @@ impl InfinityDesk {
             Ok(connectors) => connectors,
             Err(err) => return tracing::warn!("Looking for monitors failed: {err}"),
         };
-        let is_gone = |s: &Screen| connectors.iter().all(|c| c.handle() != s.connector);
-        let gone: Vec<Output> = (udev.screens.extract_if(.., |s| is_gone(s)))
+        let is_gone = |c: connector::Handle| connectors.iter().all(|info| info.handle() != c);
+        let gone: Vec<Output> = (udev.screens.extract_if(.., |s| is_gone(s.connector)))
             .map(|s| s.output)
             .collect();
+        for (connector, _) in udev.headsets.extract_if(.., |h| is_gone(h.0)) {
+            tracing::info!("A headset was disconnected");
+            // The program that borrowed it loses it (the lease ends when dropped).
+            udev.lent
+                .retain(|l| l.connectors().all(|c| *c != connector));
+            if let Some(lending) = &mut udev.lending {
+                lending.withdraw_connector(connector);
+            }
+        }
         for output in gone {
             tracing::info!("Screen {}: disconnected", output.name());
             self.remove_output(&output);
@@ -529,11 +651,18 @@ impl InfinityDesk {
             let Some(udev) = &mut self.udev else {
                 return;
             };
-            if udev
-                .screens
-                .iter()
-                .any(|s| s.connector == connector.handle())
+            let handle = connector.handle();
+            let known = |c: connector::Handle| c == handle;
+            if (udev.screens.iter().any(|s| known(s.connector)))
+                || (udev.headsets.iter().any(|h| known(h.0)))
             {
+                continue;
+            }
+            if udev.is_headset(handle) {
+                if let Err(err) = udev.add_headset(&connector) {
+                    let (name, id) = (connector.interface().as_str(), connector.interface_id());
+                    tracing::warn!("Headset {name}-{id}: {err}");
+                }
                 continue;
             }
             match udev.add_screen(&connector, &self.config) {
