@@ -824,6 +824,9 @@ impl InfinityDesk {
         let upper_layers = self.upper_layers();
         let (locked, lock_surface) = (self.lock.is_some(), self.lock_surface());
         let background = self.background();
+        let scale = output.current_scale().fractional_scale();
+        let notice = self.notice_look(scale);
+        let screen_size = self.monitor.canvas.screen_size();
         let Some(udev) = self.udev.as_mut() else {
             return;
         };
@@ -852,13 +855,15 @@ impl InfinityDesk {
         let cursor = elements.len();
         if let Some(pointer) = pointer.filter(|_| !locked) {
             let icon = self.dnd_icon.as_ref();
-            let scale = output.current_scale().fractional_scale();
             elements.extend(dnd_icon_elements(&mut udev.renderer, icon, pointer, scale));
         }
-        let scale = output.current_scale().fractional_scale();
         if locked {
             elements.extend(lock_elements(&mut udev.renderer, output, lock_surface));
         } else {
+            if let Some(look) = notice {
+                let notice = self.notice.elements(&mut udev.renderer, look, screen_size);
+                elements.extend(notice);
+            }
             elements.extend(bar_elements(&mut screen.bar_buffers, &bars, scale));
             elements.extend(desk_elements(
                 &mut udev.renderer,

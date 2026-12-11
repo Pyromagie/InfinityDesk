@@ -15,6 +15,8 @@ xcursor = "0.3"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # fork() for starting programs that are not our children (see main.rs `spawn`).
 libc = "0.2"
+# Text of messages on the screen (pure Rust; the font comes from fontconfig).
+ab_glyph = "0.2.33"
 
 # Pinned to one commit so the API does not change under us.
 [dependencies.smithay]

@@ -253,7 +253,7 @@ Kleine Fehler
 
 Entscheidungen (Pyro, 10.12.2026, alle Empfehlungen)
 - ✅ (`b32801a`; sie docken an den alten Platz des Vollbild-Fensters an) Vollbild: neue Fenster öffnen **hinter** dem Vollbild und werden als „will Aufmerksamkeit“ (`urgent`) markiert; das Vollbild bleibt. Dialoge des Vollbild-Programms selbst erscheinen davor (wie Hyprland). Ersetzt „jedes neue Fenster beendet das Vollbild“.
-- ✅ (`28bf7ee`) Mod+Shift+E: **zweimal drücken** innerhalb von 3 s. Der erste Druck zeigt einen roten Rahmen um den Bildschirm; kommt kein zweiter, passiert nichts.
+- ✅ (`28bf7ee`) Mod+Shift+E: **zweimal drücken** innerhalb von 3 s. Der erste Druck zeigt einen roten Rahmen um den Bildschirm; kommt kein zweiter, passiert nichts. Seit 11.12.2026 steht dazu in der Mitte „Press again to quit InfinityDesk“ (Pyro: der Rahmen allein erklärt zu wenig), auf einer Fläche in Hintergrundfarbe mit rotem Rand und den Ecken von `corner_radius`. Erste Schrift in InfinityDesk: ab_glyph (reines Rust), Schriftart über `fc-match sans-serif:bold`; ohne Schrift bleibt es beim Rahmen.
 - ✅ (`0698c44`; beim Start 5 s verzögert, damit der Benachrichtigungsdienst schon läuft; geprüft mit einem Ersatzdienst im privaten D-Bus) Config-Fehler: zusätzlich zum Log eine **Desktop-Benachrichtigung** (freedesktop, wie `notify-send`) und ein Ereignis **`config.error`** für Skripte und Leisten. InfinityDesk zeichnet selbst keinen Text.
 
 Lücken (keine Fehler, bei Bedarf)

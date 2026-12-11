@@ -143,6 +143,10 @@ pub fn init_winit(
                             let icon = state.dnd_icon.as_ref();
                             let pointer = state.pointer_screen;
                             elements.extend(dnd_icon_elements(renderer, icon, pointer, scale));
+                            if let Some(look) = state.notice_look(scale) {
+                                let size = state.monitor.canvas.screen_size();
+                                elements.extend(state.notice.elements(renderer, look, size));
+                            }
                             elements.extend(bar_elements(&mut bar_buffers, &bars, scale));
                             elements.extend(desk_elements(
                                 renderer,

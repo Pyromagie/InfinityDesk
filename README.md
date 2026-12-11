@@ -100,7 +100,8 @@ delete them too if you like.
 ### If something goes wrong
 
 - **Super + Shift + E** twice quits InfinityDesk and brings you back to the login screen (the first
-  press puts a red frame around the screen; without a second press within 3 s nothing happens).
+  press puts a red frame around the screen and says so in the middle; without a second press
+  within 3 s nothing happens).
 - **Ctrl + Alt + F2** (or F3 ... F6) switches to a text console. Log in there and run
   `pkill infinitydesk` to end it.
 - The log of the session is in `~/.local/state/infinitydesk.log`, the one of the session before

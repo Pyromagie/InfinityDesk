@@ -169,6 +169,8 @@ pub struct InfinityDesk {
     pub dnd_icon: Option<(WlSurface, Point<i32, Logical>)>,
     /// When Mod+Shift+E was pressed once (a second press soon after quits).
     pub quit_asked: Option<Instant>,
+    /// The message in the middle of the screen while quitting waits for the second press.
+    pub notice: crate::notice::Notice,
     /// Until when screens are looked at after every frame (see `wake`).
     pub awake_until: Instant,
     /// A bar or the lock a button was pressed on, with where it is on the screen: it keeps the
@@ -383,6 +385,7 @@ impl InfinityDesk {
             suppressed_keys: Vec::new(),
             dnd_icon: None,
             quit_asked: None,
+            notice: Default::default(),
             awake_until: Instant::now(),
             held_unzoomed: None,
             pen_held: None,
@@ -817,6 +820,20 @@ impl InfinityDesk {
             }
         }
         self.space.raise_element(window, true);
+    }
+
+    /// The message in the middle of the screen (shown at `scale`), if there is one: after
+    /// Mod+Shift+E, with the red of its frame.
+    pub fn notice_look(&self, scale: f64) -> Option<crate::notice::Look> {
+        let asked = self.quit_asked.is_some_and(|t| t.elapsed() < QUIT_CONFIRM);
+        let (background, radius) = (self.config.background, self.config.corner_radius);
+        asked.then_some((
+            "Press again to quit InfinityDesk",
+            scale,
+            background,
+            QUIT_COLOR,
+            radius,
+        ))
     }
 
     /// Frames to draw, front to back: the red one around the screen after Mod+Shift+E, selected
