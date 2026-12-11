@@ -19,7 +19,7 @@ use smithay::{
     },
     input::pointer::{CursorIcon, CursorImageStatus, CursorImageSurfaceData},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{IsAlive, Logical, Physical, Point, Size, Transform},
+    utils::{IsAlive, Logical, Physical, Point, Rectangle, Size, Transform},
     wayland::compositor::with_states,
 };
 
@@ -152,14 +152,16 @@ impl Cursors {
             return Vec::new();
         };
         let loc = pos.to_physical(self.scale) - hotspot.to_f64();
-        // The picture is already in screen pixels: shown at its own size.
+        // The picture is already in screen pixels: all of it (its pixels count as logical ones,
+        // else only the top left part is taken when scaled), shown at its own size.
+        let src = Rectangle::from_size((size.w as f64, size.h as f64).into());
         let size = size.to_f64().to_logical(self.scale).to_i32_round();
         MemoryRenderBufferRenderElement::from_buffer(
             renderer,
             loc,
             &buffer,
             None,
-            None,
+            Some(src),
             Some(size),
             Kind::Cursor,
         )
