@@ -230,7 +230,7 @@ impl InfinityDesk {
         }
     }
 
-    /// desk.align (and leaving the overview): the view glides so the active cluster is a gap away from the screen's top-left
+    /// Mod+A (and leaving the overview): the view glides so the active cluster is a gap away from the screen's top-left
     /// corner, as after choosing a template. In a direction the cluster does not fit on the
     /// screen, the active window alone counts (a full-height window is the only one seen
     /// above each other).

@@ -404,6 +404,7 @@ impl Default for Config {
                 ("Mod+F".to_string(), Action::Fullscreen),
                 ("Mod+R".to_string(), Action::LayoutMenu),
                 ("Mod+C".to_string(), Action::Center),
+                ("Mod+A".to_string(), Action::Align),
                 // Mod+O too: while nested, Alt+Tab usually belongs to the host compositor.
                 ("Mod+Tab".to_string(), Action::Overview),
                 ("Mod+O".to_string(), Action::Overview),

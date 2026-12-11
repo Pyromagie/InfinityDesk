@@ -282,6 +282,7 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 | Pan the view                    | Mod + Ctrl + Shift + arrow keys                    |
 | Zoom in / out (screen middle)   | Mod + Plus / Mod + Minus                           |
 | Center the active cluster       | Mod + C                                            |
+| Active cluster to the top left  | Mod + A                                            |
 | Overview (all windows)          | Mod + Tab or Mod + O; again to the active window   |
 |                                 | (chosen meanwhile by Mod + arrow, or the one       |
 |                                 | before) at 1:1, its cluster a gap from the top     |
