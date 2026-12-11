@@ -232,7 +232,7 @@ impl InfinityDesk {
         }
     }
 
-    /// Mod+A: the view glides so the active cluster is a gap away from the screen's top-left
+    /// desk.align (and leaving the overview): the view glides so the active cluster is a gap away from the screen's top-left
     /// corner, as after choosing a template. In a direction the cluster does not fit on the
     /// screen, the active window alone counts (a full-height window is the only one seen
     /// above each other).
@@ -272,7 +272,7 @@ impl InfinityDesk {
 
     /// Mod+Tab: zooms out until all windows fit on the screen. Again: back to the view before,
     /// or, if another window was chosen meanwhile (click or Mod+arrow), to that window, shown
-    /// as Mod+A shows it.
+    /// as desk.align shows it.
     pub fn toggle_overview(&mut self) {
         if let Some(overview) = self.monitor.overview.take() {
             self.emit("view.overview", &[], Some(false));
@@ -281,7 +281,7 @@ impl InfinityDesk {
                 .clone()
                 .filter(|a| overview.active.as_ref() != Some(a))
             {
-                // Chosen: shown as Mod+A shows it.
+                // Chosen: shown as desk.align shows it.
                 Some(_) => self.align_cluster(),
                 None => self.glide_view(|c| c.set_view(overview.view.0, overview.view.1)),
             }

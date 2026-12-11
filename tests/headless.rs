@@ -2225,7 +2225,7 @@ end
 "#;
 
 #[test]
-fn mod_a_shows_only_the_active_window_where_the_cluster_does_not_fit() {
+fn aligning_shows_only_the_active_window_where_the_cluster_does_not_fit() {
     // Two windows as large as the screen side by side: too wide for it.
     let desk = Desk::start(
         r#"
@@ -2238,9 +2238,7 @@ fn mod_a_shows_only_the_active_window_where_the_cluster_does_not_fit() {
     client.open("big", "Two");
     let two = desk.numbers("local w = desk.focused() return w.x, w.y");
     desk.eval("desk.run(desk.pan('left'))");
-    desk.input(&format!(
-        "key {MOD} down; key 30 down; key 30 up; key {MOD} up"
-    ));
+    desk.eval("desk.run(desk.align)");
     let view = "local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y), v.zoom";
     // Not zoomed out to show both: the active window fills the screen, a gap from its edge.
     assert_eq!(desk.numbers(view), [two[0] - 16, two[1] - 16, 1]);
@@ -2334,15 +2332,13 @@ fn mod_middle_drag_pans_also_over_a_window() {
 }
 
 #[test]
-fn mod_a_puts_the_cluster_a_gap_from_the_top_left_corner() {
+fn aligning_puts_the_cluster_a_gap_from_the_top_left_corner() {
     let desk = Desk::start("desk.animation { duration_ms = 0 }");
     let mut client = Client::connect(&desk);
     client.open("one", "One");
     client.open("two", "Two");
     desk.eval("desk.run(desk.pan('right')) desk.run(desk.pan('down'))");
-    desk.input(&format!(
-        "key {MOD} down; key 30 down; key 30 up; key {MOD} up"
-    ));
+    desk.eval("desk.run(desk.align)");
     let one = desk.rect("one");
     let view = "local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y), v.zoom";
     assert_eq!(
@@ -2577,7 +2573,7 @@ fn leaving_the_overview_aligns_like_mod_a() {
         "key {MOD} down; key 15 down; key 15 up; key 103 down; key 103 up; key 15 down; key 15 up; key {MOD} up"
     ));
     assert_eq!(desk.eval("return desk.focused().app_id"), [r#""one""#]);
-    // As Mod+A: 1:1, the row of one a gap below the screen's top edge.
+    // As desk.align: 1:1, the row of one a gap below the screen's top edge.
     let one = desk.rect("one");
     assert_eq!(desk.numbers(view), [one[0] - 16, one[1] - 16, 1]);
 }
