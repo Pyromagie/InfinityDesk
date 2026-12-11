@@ -258,7 +258,7 @@ Entscheidungen (Pyro, 10.12.2026, alle Empfehlungen)
 
 Lücken (keine Fehler, bei Bedarf)
 - ✅ Monitore melden Hersteller, Modell und Seriennummer aus dem EDID (11.12.2026; vorher „Unknown“, kanshi und Leisten konnten sie nicht am Modell erkennen). Eigenständig ungetestet; die Auswertung ist mit Pyros echtem EDID geprüft.
-- Keine systemd-Sitzung (`graphical-session.target`): waybar, kanshi usw. als Dienste starten nicht von selbst.
+- ✅ systemd-Sitzung (11.12.2026, wie sway): `infinitydesk-session.target` hängt an `graphical-session.target` und startet, sobald die Umgebung übergeben ist (waybar, kanshi usw. als Dienste starten mit); das Session-Skript beendet es, auch nach einem Absturz, und nimmt die alten Variablen zurück. Eigenständig ungetestet (hier nie starten: würde niris Sitzung ändern); die Unit ist mit `systemd-analyze --user verify` geprüft.
 - Ziehen und Ablegen per Touchscreen wird abgebrochen; genestet fehlen ein selbst gezeichneter und ein versteckter Zeiger.
 - Protokolle, die Smithay schon kann: single-pixel-buffer (GTK4), fifo und commit-timing (gleichmäßigere Bilder bei Spielen), alpha-modifier, content-type, drm-lease (VR-Brillen), ext-foreign-toplevel-list, ext-image-copy-capture.
 

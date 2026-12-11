@@ -40,7 +40,9 @@ if installed target/release/infinitydesk /usr/local/bin/infinitydesk &&
     installed resources/infinitydesk-session /usr/local/bin/infinitydesk-session &&
     installed resources/infinitydesk.desktop /usr/share/wayland-sessions/infinitydesk.desktop &&
     installed resources/infinitydesk-portals.conf \
-        /usr/share/xdg-desktop-portal/infinitydesk-portals.conf; then
+        /usr/share/xdg-desktop-portal/infinitydesk-portals.conf &&
+    installed resources/infinitydesk-session.target \
+        /usr/lib/systemd/user/infinitydesk-session.target; then
     echo "InfinityDesk is already installed and up to date. Nothing to do."
     exit 0
 fi
@@ -49,6 +51,7 @@ echo "Installing InfinityDesk (needs sudo)..."
 sudo install -Dm755 target/release/infinitydesk resources/infinitydesk-session -t /usr/local/bin/
 sudo install -Dm644 resources/infinitydesk.desktop -t /usr/share/wayland-sessions/
 sudo install -Dm644 resources/infinitydesk-portals.conf -t /usr/share/xdg-desktop-portal/
+sudo install -Dm644 resources/infinitydesk-session.target -t /usr/lib/systemd/user/
 
 echo "$action InfinityDesk. Log out and choose \"InfinityDesk\" in the login screen."
 echo "Log of the session: ~/.local/state/infinitydesk.log"

@@ -125,7 +125,8 @@ fn init_logging() {
 }
 
 /// Services started by D-Bus or systemd (portals for screen sharing and file dialogs) learn
-/// where the programs are. Only standalone: nested, they belong to the host's session.
+/// where the programs are; then the user services of a graphical session start (see
+/// `infinitydesk-session.target`). Only standalone: nested, they belong to the host's session.
 fn import_environment(state: &InfinityDesk) {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or("InfinityDesk".into());
     let mut cmd = std::process::Command::new("dbus-update-activation-environment");
@@ -144,8 +145,17 @@ fn import_environment(state: &InfinityDesk) {
     if let Some(x) = &state.xdisplay {
         cmd.arg("DISPLAY").env("DISPLAY", &x.name);
     }
+    let session = || {
+        let mut systemctl = std::process::Command::new("systemctl");
+        systemctl.args(["--user", "start", "infinitydesk-session.target"]);
+        match systemctl.status() {
+            Ok(status) if status.success() => tracing::info!("Graphical session started"),
+            // Without systemd, or not installed by install.sh.
+            _ => tracing::debug!("No graphical-session.target for user services"),
+        }
+    };
     match cmd.spawn() {
-        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Ok(mut child) => drop(std::thread::spawn(move || child.wait().map(|_| session()))),
         Err(err) => tracing::warn!("Telling D-Bus and systemd about the session failed: {err}"),
     }
 }

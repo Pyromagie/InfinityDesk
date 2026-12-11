@@ -8,4 +8,7 @@ log_dir="${XDG_STATE_HOME:-$HOME/.local/state}"
 mkdir -p "$log_dir"
 log="$log_dir/infinitydesk.log"
 [ -f "$log" ] && mv -f "$log" "$log.old"
-exec infinitydesk 2> "$log"
+infinitydesk 2> "$log"
+# Ended, also after a crash: services of the graphical session stop and forget the old display.
+systemctl --user stop infinitydesk-session.target
+systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE

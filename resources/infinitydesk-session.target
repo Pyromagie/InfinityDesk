@@ -1,0 +1,8 @@
+# Started by InfinityDesk once services know where it is (see infinitydesk-session): user
+# services that belong to a graphical session (WantedBy=graphical-session.target, such as bars,
+# notification daemons or a wallpaper) start with it and stop when the session ends.
+[Unit]
+Description=InfinityDesk session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

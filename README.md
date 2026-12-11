@@ -58,7 +58,10 @@ The script:
 2. builds InfinityDesk,
 3. installs it to `/usr/local/bin` and adds the session entry
    `/usr/share/wayland-sessions/infinitydesk.desktop` and the portal choice for screen sharing
-   (`/usr/share/xdg-desktop-portal/infinitydesk-portals.conf`).
+   (`/usr/share/xdg-desktop-portal/infinitydesk-portals.conf`), and
+   `/usr/lib/systemd/user/infinitydesk-session.target`: user services meant for a graphical
+   session (`WantedBy=graphical-session.target`: bars, notification daemons, wallpapers)
+   start with InfinityDesk and stop when it ends.
 
 It asks for your password (sudo) when it installs something. If everything is already
 installed and up to date, it says so and does nothing.
@@ -87,7 +90,8 @@ Then log out and in again.
 ```sh
 sudo rm /usr/local/bin/infinitydesk /usr/local/bin/infinitydesk-session \
         /usr/share/wayland-sessions/infinitydesk.desktop \
-        /usr/share/xdg-desktop-portal/infinitydesk-portals.conf
+        /usr/share/xdg-desktop-portal/infinitydesk-portals.conf \
+        /usr/lib/systemd/user/infinitydesk-session.target
 ```
 
 Your settings (`~/.config/infinitydesk/`) and the log (`~/.local/state/infinitydesk.log`) stay;
