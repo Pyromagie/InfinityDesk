@@ -272,7 +272,8 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 | Center the active cluster       | Mod + C                                            |
 | Active cluster to the top left  | Mod + A                                            |
 | Overview (all windows)          | Mod + Tab or Mod + O; again to go back, or to the  |
-|                                 | window chosen meanwhile (click or Mod + arrow)     |
+|                                 | window chosen meanwhile (click or Mod + arrow),    |
+|                                 | shown as Mod + A shows it                          |
 | Recently used windows           | Alt + Tab (hold Alt; each Tab goes one further     |
 |                                 | back, the view follows; release to choose)         |
 | Open a terminal (kitty)         | Mod + Enter or Mod + T                             |

@@ -271,7 +271,8 @@ impl InfinityDesk {
     }
 
     /// Mod+Tab: zooms out until all windows fit on the screen. Again: back to the view before,
-    /// or, if another window was chosen meanwhile (click or Mod+arrow), to that window's cluster.
+    /// or, if another window was chosen meanwhile (click or Mod+arrow), to that window, shown
+    /// as Mod+A shows it.
     pub fn toggle_overview(&mut self) {
         if let Some(overview) = self.monitor.overview.take() {
             self.emit("view.overview", &[], Some(false));
@@ -280,7 +281,8 @@ impl InfinityDesk {
                 .clone()
                 .filter(|a| overview.active.as_ref() != Some(a))
             {
-                Some(chosen) => self.show_cluster(&chosen),
+                // Chosen: shown as Mod+A shows it.
+                Some(_) => self.align_cluster(),
                 None => self.glide_view(|c| c.set_view(overview.view.0, overview.view.1)),
             }
             return;
@@ -340,15 +342,7 @@ impl InfinityDesk {
             self.emit("view.overview", &[], Some(false));
         }
         self.focus_window(window);
-        self.show_cluster(window);
-    }
-
-    /// Shows a window's cluster in the middle of the screen, at 1:1 if it fits.
-    fn show_cluster(&mut self, window: &Window) {
-        let (_, rects) = self.cluster_rects(window);
-        if let Some(bbox) = rects.into_iter().reduce(|a, b| a.merge(b)) {
-            self.glide_view(|c| c.show(bbox));
-        }
+        self.align_cluster();
     }
 
     /// Changes the view with `change` and lets it glide there (see `Canvas::glide`).

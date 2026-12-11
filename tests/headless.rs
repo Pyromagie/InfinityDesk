@@ -2512,6 +2512,26 @@ fn a_click_in_the_overview_chooses_the_window() {
 }
 
 #[test]
+fn leaving_the_overview_aligns_like_mod_a() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    // Two windows side by side, a third below: the cluster is higher than the screen.
+    client.open("one", "One");
+    client.open("two", "Two");
+    desk.eval("desk.window_focus(find('one').id)");
+    client.open("three", "Three");
+    let view = "local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y), v.zoom";
+    // In the overview, Mod+Up chooses one; Mod+Tab leaves it.
+    desk.input(&format!(
+        "key {MOD} down; key 15 down; key 15 up; key 103 down; key 103 up; key 15 down; key 15 up; key {MOD} up"
+    ));
+    assert_eq!(desk.eval("return desk.focused().app_id"), [r#""one""#]);
+    // As Mod+A: 1:1, the row of one a gap below the screen's top edge.
+    let one = desk.rect("one");
+    assert_eq!(desk.numbers(view), [one[0] - 16, one[1] - 16, 1]);
+}
+
+#[test]
 fn closing_the_active_window_in_the_overview_chooses_nothing() {
     let desk = Desk::start("desk.animation { duration_ms = 0 }");
     let mut client = Client::connect(&desk);
