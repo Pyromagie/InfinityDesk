@@ -257,7 +257,7 @@ Entscheidungen (Pyro, 10.12.2026, alle Empfehlungen)
 - ✅ (`0698c44`; beim Start 5 s verzögert, damit der Benachrichtigungsdienst schon läuft; geprüft mit einem Ersatzdienst im privaten D-Bus) Config-Fehler: zusätzlich zum Log eine **Desktop-Benachrichtigung** (freedesktop, wie `notify-send`) und ein Ereignis **`config.error`** für Skripte und Leisten. InfinityDesk zeichnet selbst keinen Text.
 
 Lücken (keine Fehler, bei Bedarf)
-- Monitore melden Hersteller, Modell und Seriennummer als „Unknown“ (kein EDID): kanshi und Leisten können sie nicht am Modell erkennen.
+- ✅ Monitore melden Hersteller, Modell und Seriennummer aus dem EDID (11.12.2026; vorher „Unknown“, kanshi und Leisten konnten sie nicht am Modell erkennen). Eigenständig ungetestet; die Auswertung ist mit Pyros echtem EDID geprüft.
 - Keine systemd-Sitzung (`graphical-session.target`): waybar, kanshi usw. als Dienste starten nicht von selbst.
 - Ziehen und Ablegen per Touchscreen wird abgebrochen; genestet fehlen ein selbst gezeichneter und ein versteckter Zeiger.
 - Protokolle, die Smithay schon kann: single-pixel-buffer (GTK4), fifo und commit-timing (gleichmäßigere Bilder bei Spielen), alpha-modifier, content-type, drm-lease (VR-Brillen), ext-foreign-toplevel-list, ext-image-copy-capture.

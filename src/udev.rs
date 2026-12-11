@@ -36,7 +36,7 @@ use smithay::{
             EventLoop, LoopHandle,
             timer::{TimeoutAction, Timer},
         },
-        drm::control::{Device as _, Mode as DrmMode, ModeTypeFlags, connector, crtc},
+        drm::control::{Device as _, Mode as DrmMode, ModeTypeFlags, connector, crtc, property},
         input::{AccelProfile, Device as InputDevice, DeviceCapability, Libinput},
         rustix::fs::OFlags,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind,
@@ -388,6 +388,20 @@ pub fn init_udev(
 }
 
 impl Udev {
+    /// What a monitor says about itself (EDID), as the graphics card read it.
+    fn edid(&self, connector: connector::Handle) -> Option<Vec<u8>> {
+        let properties = self.drm.get_properties(connector).ok()?;
+        let is_edid = |p: &property::Handle| {
+            let info = self.drm.get_property(*p);
+            info.is_ok_and(|i| i.name().to_bytes() == b"EDID")
+        };
+        let (_, blob) = properties.iter().find(|(p, _)| is_edid(p))?;
+        self.drm
+            .get_property_blob(*blob)
+            .ok()
+            .filter(|b| !b.is_empty())
+    }
+
     /// Sets up a newly connected monitor.
     fn add_screen(
         &mut self,
@@ -418,14 +432,19 @@ impl Udev {
             wl_mode.refresh as f64 / 1000.0
         );
         let (w, h) = connector.size().unwrap_or((0, 0));
+        // Who made it, as tools like kanshi tell monitors apart.
+        let unknown = || "Unknown".to_string();
+        let (make, model, serial_number) = (self.edid(connector.handle()).as_deref())
+            .and_then(monitor_names)
+            .unwrap_or_else(|| (unknown(), unknown(), unknown()));
         let output = Output::new(
             name,
             PhysicalProperties {
                 size: (w as i32, h as i32).into(),
                 subpixel: Subpixel::Unknown,
-                make: "Unknown".into(),
-                model: "Unknown".into(),
-                serial_number: "Unknown".into(),
+                make,
+                model,
+                serial_number,
             },
         );
         output.change_current_state(
@@ -860,9 +879,64 @@ fn frame_time(mode: WlMode) -> Duration {
     Duration::from_secs_f64(1000.0 / millihertz as f64)
 }
 
+/// Maker (three-letter code), model and serial number from a monitor's EDID: the model from its
+/// name field, else its product code; the serial from its serial field, else its serial number.
+fn monitor_names(edid: &[u8]) -> Option<(String, String, String)> {
+    if edid.len() < 128 || edid[..8] != [0, 255, 255, 255, 255, 255, 255, 0] {
+        return None;
+    }
+    let maker = u16::from_be_bytes([edid[8], edid[9]]);
+    let letter = |shift: u16| (b'A' - 1 + ((maker >> shift) & 31) as u8) as char;
+    let make: String = [letter(10), letter(5), letter(0)].into_iter().collect();
+    let product = u16::from_le_bytes([edid[10], edid[11]]);
+    let number = u32::from_le_bytes([edid[12], edid[13], edid[14], edid[15]]);
+    // Four 18-byte descriptors; text ones start with 0, 0, 0, their kind, 0.
+    let text = |kind: u8| {
+        (edid[54..126].chunks(18))
+            .find(|d| d[..3] == [0, 0, 0] && d[3] == kind)
+            .map(|d| {
+                String::from_utf8_lossy(&d[5..])
+                    .split('\n')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_string()
+            })
+            .filter(|t| !t.is_empty())
+    };
+    let model = text(0xFC).unwrap_or_else(|| format!("0x{product:04X}"));
+    let serial = (text(0xFF)).or_else(|| (number != 0).then(|| number.to_string()));
+    Some((make, model, serial.unwrap_or_else(|| "Unknown".into())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn monitors_say_who_made_them() {
+        let mut edid = vec![0u8; 128];
+        edid[..8].copy_from_slice(&[0, 255, 255, 255, 255, 255, 255, 0]);
+        // "ABC": 1, 2, 3 in five bits each.
+        edid[8..10].copy_from_slice(&((1u16 << 10) | (2 << 5) | 3).to_be_bytes());
+        edid[10..12].copy_from_slice(&0x1234u16.to_le_bytes());
+        edid[12..16].copy_from_slice(&42u32.to_le_bytes());
+        let names = |e: &[u8]| monitor_names(e).unwrap();
+        let unnamed = ("ABC".into(), "0x1234".into(), "42".into());
+        assert_eq!(names(&edid), unnamed);
+        // A name and a serial in descriptors 2 and 3, ended by a line break and padded.
+        let mut text = |at: usize, kind: u8, t: &str| {
+            edid[at + 3] = kind;
+            edid[at + 5..at + 18].copy_from_slice(format!("{t:\x20<13}").as_bytes());
+        };
+        text(72, 0xFC, "Screen 27\n");
+        text(90, 0xFF, "XY123\n");
+        assert_eq!(
+            names(&edid),
+            ("ABC".into(), "Screen 27".into(), "XY123".into())
+        );
+        assert_eq!(monitor_names(&edid[..100]), None);
+    }
 
     #[test]
     fn monitors_without_a_refresh_rate_get_60_hz() {
