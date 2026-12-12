@@ -2184,6 +2184,16 @@ fn dialogs_of_other_programs_open_as_dialogs() {
 }
 
 #[test]
+fn shells_can_ask_and_act_when_the_config_is_broken_at_startup() {
+    let desk = Desk::start("error('broken')");
+    // The default shortcuts, and acting works too.
+    let binds = desk.numbers("return #desk.binds()");
+    assert!(binds[0] > 10, "{binds:?}");
+    desk.eval("desk.run(desk.overview)");
+    assert!(desk.log().contains("Error in the config"));
+}
+
+#[test]
 fn a_changed_config_is_read_while_running_and_a_broken_one_keeps_the_old() {
     let desk = Desk::start("version = 1");
     let config = "desk.layout { gaps = 40 } desk.on('config.error', function(m) error = m end)";

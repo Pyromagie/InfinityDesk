@@ -727,16 +727,22 @@ impl Config {
     /// Reads the config file at startup (see the module docs).
     pub fn load() -> Self {
         let Some(path) = Self::path() else {
-            return Self::default();
+            return Self::defaults();
         };
         Self::read(&path).unwrap_or_else(|err| {
             tracing::warn!("Error in the config, using the defaults:\n{err}");
             let error = Some(err);
             Self {
                 error,
-                ..Self::default()
+                ..Self::defaults()
             }
         })
+    }
+
+    /// The defaults, with a Lua state of their own: `msg eval` (and with it a shell) works
+    /// without a config file too.
+    fn defaults() -> Self {
+        Self::from_lua("", "defaults", None).unwrap_or_default()
     }
 
     /// Reads the config file; without the file, the defaults.
@@ -745,7 +751,7 @@ impl Config {
             Ok(source) => source,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 tracing::info!("No config at {}, using the defaults", path.display());
-                return Ok(Self::default());
+                return Ok(Self::defaults());
             }
             Err(err) => return Err(format!("cannot read {}: {err}", path.display())),
         };
