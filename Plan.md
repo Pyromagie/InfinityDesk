@@ -316,7 +316,25 @@ Pyro: InfinityDesk so anpassen, dass man Shells darauf portieren kann; danach ei
 
 - ✅ Platz für Leisten (12.12.2026): Was eine Leiste reserviert (exclusive zone), lassen neue Fenster, Größen, Vorlagen, Mod+A, Übersicht und das Einrasten frei. Vollbild nimmt den ganzen Bildschirm. Kommt oder geht eine Leiste, bleibt stehen, was in der freien Ecke oben links war. Offene Fenster behalten ihre Größe.
 - ✅ Abfragen für Shells (12.12.2026, nur Ergänzungen): Fenster haben `cluster` (kleinste Fensternummer im Cluster; das Gegenstück zu Arbeitsflächen) und `output`; Ereignis `output.focus`; `desk.binds()` für eine Tastenkürzel-Übersicht. Beschrieben in der README unter „Shells“.
-- Als Nächstes: eigenes Repo für DMS („InfinityDMS“), Pyros Wunsch: InfinityDesk zuerst.
+- ✅ Config fehlt oder ist beim Start kaputt (12.12.2026, gefunden beim DMS-Port): Die Standardwerte haben jetzt einen eigenen Lua-Zustand. Vorher antwortete `msg eval` dann nur mit einem Fehler, und eine Shell sah keine Fenster und konnte nicht abmelden.
+
+### InfinityDMS (begonnen 12.12.2026)
+
+Repo `~/Projects/InfinityDMS` (GitHub `Pyromagie/InfinityDMS`). Pyros Entscheidungen (12.12.2026):
+- **Fork** von DMS, unsere Änderungen als Commits obendrauf. Verworfen: nur den QML-Ordner kopieren (Updates von Hand), Patches.
+- **Nur Pyro als Contributor auf GitHub** (Pyro, 12.12.2026): ohne die Geschichte von DMS. DMS 2.0.0 ist ein einziger Import-Commit von Pyro, der alle DMS-Mitwirkenden bis 2.0.0 nennt (ohne Bots). Neue DMS-Versionen kommen genauso als ein Commit auf den Zweig `dms` (Inhalt = der DMS-Tag, Vorgänger = der letzte Import) und werden in `main` gemergt. Remote `upstream` = `duxlabs-dev/dux-shell` (nur holen, Push gesperrt).
+- **Lizenz MIT** wie DMS (die GPL-Datei des ersten Commits ist ersetzt), damit die Änderungen später bei DMS eingereicht werden können. DMS nimmt KI-gestützten Code an; Beschreibungen von Pull Requests und Kommentare muss Pyro selbst schreiben.
+- **Cluster als Arbeitsflächen-Punkte** (verworfen: das Element ausblenden).
+- **Einstellungs-Seiten**, die die Compositor-Config schreiben (Tastenkürzel bearbeiten, Fensterregeln, Monitore, Maus/Tastatur), erst später.
+
+Technik: Nur die Oberfläche (`quickshell/`) ist geändert; das `dms`-Programm der Distribution startet sie mit `dms run -c <ordner>` und muss dieselbe Version haben. `infinitydesk/install.sh` kopiert die Oberfläche nach `~/.local/share/infinitydms` und richtet `infinitydms.service` ein (an `infinitydesk-session.target`, schließt `dms.service` aus). DMS redet über `infinitydesk msg events`/`eval` mit InfinityDesk (Quickshells Socket kann die Schreibseite nicht schließen, wie unser Socket es verlangt). Ereignisse nennen nur die beteiligten Fenster, deshalb holt DMS nach den meisten Ereignissen die ganze Liste neu (eine Abfrage pro Schwung).
+
+- ✅ Schritt 0: Fork, Installation, Dienst.
+- ✅ Schritt 1: Erkennung (Besitzer des Wayland-Sockets heißt `infinitydesk`), `InfinityDeskService.qml`, aktiver Monitor, Abmelden.
+- ✅ Schritt 2: Übersicht (zählt als eigene Übersicht wie bei niri), Tastaturbelegung, Tastenkürzel-Übersicht aus `desk.binds()` (nur ansehen, nicht bearbeiten).
+- ✅ Schritt 3: Cluster als Arbeitsflächen. Punkte in der Reihenfolge der Cluster-Nummer (springen beim Verschieben nicht herum), aktiver Cluster = der des aktiven Fensters; ein Klick springt zum zuletzt benutzten Fenster im Cluster.
+- Später: Einstellungs-Seiten (DMS schreibt eine Lua-Datei, die `init.lua` lädt), Leiste/Dock ausblenden, wenn ein Fenster darüberliegt, Screenshot eines Fensters. Unschärfe hinter Leisten kann InfinityDesk nicht.
+- Bekannte Lücke: Das `output` eines Fensters ändert sich beim Schwenken ohne Ereignis; mit mehreren Monitoren können die Punkte bis zum nächsten Ereignis veraltet sein.
 
 ## 8. Offene Fragen
 
