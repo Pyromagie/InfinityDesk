@@ -339,6 +339,7 @@ Technik: Nur die Oberfläche (`quickshell/`) ist geändert; das `dms`-Programm d
   - Fensterregeln: frei öffnen (`dock = false`), Vollbild, volle Breite, halbe Höhe. DMS-eigene Fenster öffnen frei.
   - Monitore: live über wlr-output-management wie bisher, gespeichert als `desk.output` (Auflösung, Skalierung, Drehung, Position). Nicht bestätigte Änderungen werden zurückgeschrieben.
   - Maus/Tastatur, Zeiger, Lücken/Rahmen: nur was InfinityDesk kann; Schalter ohne Gegenstück sind bei InfinityDesk ausgeblendet. Lücken „Auto“ folgt dem Abstand der Leiste (wie bei niri/Mango), „Aus“ lässt `init.lua` gelten; die Ecken folgen dem Fensterradius von DMS.
+- ✅ Ein Befehl für beides (Pyro, 12.12.2026: kommt aus InfinityDMS, InfinityDesk bleibt ohne DMS installierbar wie bisher): `infinitydesk/setup.sh` installiert git und `dms-shell`, warnt bei anderer DMS-Version, klont/aktualisiert beide Repos nach `~/.local/src` (`$INFINITY_SRC`) und ruft die beiden `install.sh` auf. Aufruf mit `sh -c "$(curl …)"`, nicht `curl | sh` (sonst liest pacman seine Fragen aus dem Skript). Geht für andere erst, wenn InfinityDMS öffentlich ist.
 - Später (Pyro: erst später): Leiste/Dock ausblenden, wenn ein Fenster darüberliegt (braucht ein Ereignis beim Schwenken/Zoomen). Außerdem Screenshot eines Fensters. Unschärfe hinter Leisten kann InfinityDesk nicht.
 - Bekannte Lücke: Das `output` eines Fensters ändert sich beim Schwenken ohne Ereignis; mit mehreren Monitoren können die Punkte bis zum nächsten Ereignis veraltet sein.
 
