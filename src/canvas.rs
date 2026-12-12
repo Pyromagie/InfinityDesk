@@ -20,6 +20,9 @@ const MIN_ZOOM: f64 = 0.001;
 pub struct Canvas {
     size: Size<i32, Logical>,
     screen: Size<i32, Logical>,
+    /// The part of the screen that no bar reserves (screen coordinates). Windows are laid out
+    /// in it; the viewport is still the whole screen, with the canvas behind the bars too.
+    area: Rectangle<i32, Logical>,
     /// Top-left corner of the viewport in canvas coordinates (as shown right now).
     viewport_loc: Point<f64, Logical>,
     /// 1.0 = windows at their real size; smaller = zoomed out.
@@ -41,6 +44,7 @@ impl Canvas {
         Self {
             size,
             screen: (0, 0).into(),
+            area: Rectangle::default(),
             viewport_loc: (0.0, 0.0).into(),
             zoom: 1.0,
             glide: None,
@@ -59,6 +63,10 @@ impl Canvas {
         self.screen
     }
 
+    pub fn area(&self) -> Rectangle<i32, Logical> {
+        self.area
+    }
+
     pub fn viewport_loc(&self) -> Point<f64, Logical> {
         self.viewport_loc
     }
@@ -69,6 +77,21 @@ impl Canvas {
             self.screen.h as f64 / self.zoom,
         );
         Rectangle::new(self.viewport_loc, size.into())
+    }
+
+    /// The part of the viewport that no bar covers, in canvas coordinates.
+    pub fn visible(&self) -> Rectangle<f64, Logical> {
+        self.visible_in(self.view())
+    }
+
+    fn visible_in(&self, (loc, zoom): View) -> Rectangle<f64, Logical> {
+        let area = self.area.to_f64();
+        Rectangle::new(loc + area.loc.downscale(zoom), area.size.downscale(zoom))
+    }
+
+    /// Where the view has to be so the visible part starts at `loc`.
+    fn set_visible_loc(&mut self, loc: Point<f64, Logical>) {
+        self.set_viewport_loc(loc - self.area.loc.to_f64().downscale(self.zoom));
     }
 
     pub fn view(&self) -> View {
@@ -84,10 +107,9 @@ impl Canvas {
         self.glide.as_ref().map_or(self.view(), |g| g.to)
     }
 
-    /// The viewport at the end of a glide, else as it is.
-    pub fn target_viewport(&self) -> Rectangle<f64, Logical> {
-        let (loc, zoom) = self.target();
-        Rectangle::new(loc, self.screen.to_f64().downscale(zoom))
+    /// The visible part at the end of a glide, else as it is.
+    pub fn target_visible(&self) -> Rectangle<f64, Logical> {
+        self.visible_in(self.target())
     }
 
     /// Changes the view with `change` (worked out from where it is going) and lets it glide
@@ -134,16 +156,33 @@ impl Canvas {
     }
 
     pub fn viewport_center(&self) -> Point<f64, Logical> {
-        let vp = self.viewport();
+        let vp = self.visible();
         vp.loc + Point::from((vp.size.w / 2.0, vp.size.h / 2.0))
     }
 
-    /// The screen was resized; the viewport keeps its center.
+    /// The screen was resized; the viewport keeps its center. No bar reserves anything yet.
     pub fn set_screen_size(&mut self, size: Size<i32, Logical>) {
+        self.set_screen(size, Rectangle::from_size(size));
+    }
+
+    /// The same, with the part of the new screen that bars leave free.
+    pub fn set_screen(&mut self, size: Size<i32, Logical>, area: Rectangle<i32, Logical>) {
         let center = self.viewport_center();
         self.screen = size;
+        self.area = area;
         self.zoom = self.zoom.clamp(self.min_zoom(), 1.0);
         self.center_viewport_on(center);
+    }
+
+    /// A bar came, went or changed its size: what was at the top-left corner of the free part
+    /// stays there.
+    pub fn set_area(&mut self, area: Rectangle<i32, Logical>) {
+        // A glide arrives first, so it does not stop halfway.
+        self.put(self.target());
+        let corner = self.visible().loc;
+        self.area = area;
+        self.zoom = self.zoom.clamp(self.min_zoom(), 1.0);
+        self.set_visible_loc(corner);
     }
 
     /// The canvas got a new size (config); the viewport keeps its center as far as it can.
@@ -154,26 +193,27 @@ impl Canvas {
         self.center_viewport_on(center);
     }
 
-    /// Moves the viewport; it stays inside the canvas (or centered on it when zoomed out
-    /// further than the canvas) and on whole pixels.
+    /// Moves the viewport; its visible part stays inside the canvas (or centered on it when
+    /// zoomed out further than the canvas) and on whole pixels.
     pub fn set_viewport_loc(&mut self, loc: Point<f64, Logical>) {
         self.glide = None;
         self.move_to(loc);
     }
 
     fn move_to(&mut self, loc: Point<f64, Logical>) {
-        let vp = self.viewport().size;
+        let free = self.visible_in((loc, self.zoom));
+        let off = free.loc - loc;
         self.viewport_loc = (
-            clamp_axis(loc.x, vp.w, self.size.w as f64).round(),
-            clamp_axis(loc.y, vp.h, self.size.h as f64).round(),
+            (clamp_axis(free.loc.x, free.size.w, self.size.w as f64) - off.x).round(),
+            (clamp_axis(free.loc.y, free.size.h, self.size.h as f64) - off.y).round(),
         )
             .into();
     }
 
     /// Centers the viewport on a canvas point.
     pub fn center_viewport_on(&mut self, point: Point<f64, Logical>) {
-        let vp = self.viewport().size;
-        self.set_viewport_loc(point - Point::from((vp.w / 2.0, vp.h / 2.0)));
+        let vp = self.visible().size;
+        self.set_visible_loc(point - Point::from((vp.w / 2.0, vp.h / 2.0)));
     }
 
     /// Zooms by `factor`, keeping the canvas point under `screen` in place.
@@ -195,7 +235,7 @@ impl Canvas {
             rect.loc - Point::from((margin, margin)),
             rect.size + Size::from((2 * margin, 2 * margin)),
         );
-        let vp = self.viewport();
+        let vp = self.visible();
         let axis = |start: f64, len: f64, r_start: i32, r_len: i32| {
             let (r_start, r_len) = (r_start as f64, r_len as f64);
             if r_start < start || r_len > len {
@@ -204,7 +244,7 @@ impl Canvas {
                 start.max(r_start + r_len - len)
             }
         };
-        self.set_viewport_loc(
+        self.set_visible_loc(
             (
                 axis(vp.loc.x, vp.size.w, rect.loc.x, rect.size.w),
                 axis(vp.loc.y, vp.size.h, rect.loc.y, rect.size.h),
@@ -221,8 +261,9 @@ impl Canvas {
         if self.zoom != 1.0 {
             return;
         }
-        let screen = [self.screen.w, self.screen.h];
-        let mut loc = [self.viewport_loc.x, self.viewport_loc.y];
+        let screen = [self.area.size.w, self.area.size.h];
+        let corner = self.visible().loc;
+        let mut loc = [corner.x, corner.y];
         for axis in [0, 1] {
             let step = ((screen[axis] - gap) / 2) as f64;
             let distance = |to: &f64| (to - loc[axis]).abs();
@@ -240,7 +281,7 @@ impl Canvas {
                 loc[axis] = to;
             }
         }
-        self.set_viewport_loc((loc[0], loc[1]).into());
+        self.set_visible_loc((loc[0], loc[1]).into());
     }
 
     /// Goes back to a view saved earlier (`viewport_loc` and `zoom`).
@@ -252,17 +293,17 @@ impl Canvas {
     /// Shows `rect` (e.g. a cluster) with its top-left corner in the top-left corner of the
     /// screen: at 1:1 if it fits, otherwise zoomed out just enough to fit.
     pub fn focus_on(&mut self, rect: Rectangle<i32, Logical>) {
-        let w = self.screen.w as f64 / rect.size.w.max(1) as f64;
-        let h = self.screen.h as f64 / rect.size.h.max(1) as f64;
+        let w = self.area.size.w as f64 / rect.size.w.max(1) as f64;
+        let h = self.area.size.h as f64 / rect.size.h.max(1) as f64;
         self.zoom = w.min(h).clamp(self.min_zoom(), 1.0);
-        self.set_viewport_loc(rect.loc.to_f64());
+        self.set_visible_loc(rect.loc.to_f64());
     }
 
     /// Shows `rect` in the middle of the screen: at 1:1 if it fits, otherwise zoomed out just
     /// enough to fit.
     pub fn show(&mut self, rect: Rectangle<i32, Logical>) {
-        let w = self.screen.w as f64 / rect.size.w.max(1) as f64;
-        let h = self.screen.h as f64 / rect.size.h.max(1) as f64;
+        let w = self.area.size.w as f64 / rect.size.w.max(1) as f64;
+        let h = self.area.size.h as f64 / rect.size.h.max(1) as f64;
         self.zoom = w.min(h).clamp(self.min_zoom(), 1.0);
         let middle = rect.loc.to_f64() + rect.size.to_f64().downscale(2.0).to_point();
         self.center_viewport_on(middle);
@@ -270,8 +311,8 @@ impl Canvas {
 
     /// Zoom at which the whole canvas fits on the screen.
     fn min_zoom(&self) -> f64 {
-        let w = self.screen.w as f64 / self.size.w as f64;
-        let h = self.screen.h as f64 / self.size.h as f64;
+        let w = self.area.size.w as f64 / self.size.w as f64;
+        let h = self.area.size.h as f64 / self.size.h as f64;
         // Not 0 before the first screen size, or positions on the screen would mean nothing.
         w.min(h).clamp(MIN_ZOOM, 1.0)
     }
@@ -472,6 +513,23 @@ mod tests {
         c.center_viewport_on((5_000.0, 3_000.0).into());
         c.set_screen_size((800, 600).into());
         assert_eq!(c.viewport_center(), (5_000.0, 3_000.0).into());
+    }
+
+    #[test]
+    fn a_bar_moves_the_layout_into_the_free_part() {
+        let mut c = Canvas::new((10_000, 6_000).into());
+        c.set_screen_size((1920, 1080).into());
+        c.set_viewport_loc((1_000.0, 1_000.0).into());
+        // A bar at the top: what was in the corner moves down below it.
+        let area = Rectangle::new((0, 40).into(), (1920, 1040).into());
+        c.set_area(area);
+        assert_eq!(c.viewport_loc(), (1_000.0, 960.0).into());
+        assert_eq!(c.visible().loc, (1_000.0, 1_000.0).into());
+        c.focus_on(Rectangle::new((2_000, 2_000).into(), (500, 500).into()));
+        assert_eq!(c.visible().loc, (2_000.0, 2_000.0).into());
+        // The top edge of the canvas can be brought out from under the bar.
+        c.set_viewport_loc((0.0, -500.0).into());
+        assert_eq!(c.viewport_loc(), (0.0, -40.0).into());
     }
 
     #[test]

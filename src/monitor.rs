@@ -350,9 +350,13 @@ impl InfinityDesk {
             return;
         };
         self.arrange_outputs();
-        layer_map_for_output(output).arrange();
+        let area = {
+            let mut map = layer_map_for_output(output);
+            map.arrange();
+            map.non_exclusive_zone()
+        };
         self.on_monitor(i, |state| {
-            state.monitor.canvas.set_screen_size(screen_size(output));
+            state.monitor.canvas.set_screen(screen_size(output), area);
             state.fit_fullscreen();
         });
         self.size_lock_surface(i);
@@ -386,7 +390,7 @@ impl InfinityDesk {
     /// If `rect` is not on the current monitor but completely on another one, that one becomes
     /// the current one (a window fullscreen there no longer covers it).
     pub fn go_to_monitor_showing(&mut self, rect: Rect) {
-        let shows = |m: &Monitor| m.canvas.target_viewport().contains_rect(rect.to_f64());
+        let shows = |m: &Monitor| m.canvas.target_visible().contains_rect(rect.to_f64());
         if shows(&self.monitor) {
             return;
         }

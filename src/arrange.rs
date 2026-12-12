@@ -95,8 +95,9 @@ impl InfinityDesk {
         let Some(rect) = self.space.element_geometry(&window) else {
             return;
         };
+        // All of the screen, over the bars too.
         let screen = self.monitor.canvas.screen_size();
-        self.glide_view(|c| c.focus_on(Rect::new(rect.loc, screen)));
+        self.glide_view(|c| c.set_view(rect.loc.to_f64(), 1.0));
         let target = Rect::new(self.monitor.canvas.target().0.to_i32_round(), screen);
         self.resize_to(&window, target, Some(true));
     }
@@ -167,7 +168,7 @@ impl InfinityDesk {
         let Some(bbox) = rects.iter().copied().reduce(|a, b| a.merge(b)) else {
             return;
         };
-        let screen = self.monitor.canvas.screen_size();
+        let screen = self.monitor.canvas.area().size;
         let gap = self.config.gaps;
         // The screen starts one gap before the cluster's top-left corner.
         let loc = bbox.loc - Point::from((gap, gap));
@@ -240,7 +241,7 @@ impl InfinityDesk {
                     .is_some_and(|i| i.size.w > TOUCH_TOLERANCE && i.size.h > TOUCH_TOLERANCE)
             })
         };
-        let viewport = self.monitor.canvas.viewport().to_i32_round();
+        let viewport = self.monitor.canvas.visible().to_i32_round();
         free.slots
             .retain(|r| !covered(&Rect::new(r.loc + shift, r.size)));
         let i = (free.slots.iter())
@@ -295,14 +296,14 @@ impl InfinityDesk {
             .filter_map(|w| self.placed_rect(w))
             .collect();
         let canvas = Rect::from_size(self.monitor.canvas.size());
-        let visible = self.monitor.canvas.viewport().to_i32_round();
+        let visible = self.monitor.canvas.visible().to_i32_round();
         dock_spot(&active, size, &others, &visible, &canvas, self.config.gaps)
     }
 
     /// Where a new window goes that docks nowhere: the left half of the screen, around the
     /// middle of the view. New windows also get its size.
     pub fn free_slot(&self) -> Rect {
-        let screen = self.monitor.canvas.screen_size();
+        let screen = self.monitor.canvas.area().size;
         let area = Rect::new(self.monitor.canvas.centered_in_viewport(screen), screen);
         layout::slots(HALF_HALF, area, self.config.gaps)[0]
     }

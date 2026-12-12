@@ -244,7 +244,8 @@ cargo run --release -- -c firefox    # with a program inside
   each call has a time limit, all of Lua a memory limit. Commands from outside (`infinitydesk msg eval '<lua>'`) and an
   event stream for bars (`infinitydesk msg events`)
 - wlr-layer-shell, so launchers like fuzzel, bars and wallpaper tools (e.g. awww, swaybg) work;
-  the wallpaper stays fixed behind the moving canvas
+  the wallpaper stays fixed behind the moving canvas. Windows are laid out beside the space a bar
+  reserves (fullscreen covers it)
 - **X11 programs** (Steam, older games and tools) through `xwayland-satellite`, if it is
   installed. InfinityDesk claims a free X display for the programs it starts (`DISPLAY`).
 

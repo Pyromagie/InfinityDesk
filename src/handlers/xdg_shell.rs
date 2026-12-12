@@ -291,7 +291,7 @@ impl InfinityDesk {
     /// The size of a new window: half the screen wide and full high, or as its rules say.
     /// Windows that do not dock choose their own size, unless a rule gives one.
     fn new_window_size(&self, rules: &Rules) -> Option<Size<i32, Logical>> {
-        let (screen, gap) = (self.monitor.canvas.screen_size(), self.config.gaps);
+        let (screen, gap) = (self.monitor.canvas.area().size, self.config.gaps);
         match (rules.full_width, rules.full_height) {
             (None, None) if !rules.dock => None,
             (None, None) => Some(self.free_slot().size),

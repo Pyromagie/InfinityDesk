@@ -208,7 +208,7 @@ impl InfinityDesk {
         if !self.config.snap_view {
             return;
         }
-        let viewport = self.monitor.canvas.viewport().to_i32_round();
+        let viewport = self.monitor.canvas.visible().to_i32_round();
         let rects: Vec<Rect> = (self.space.elements())
             .filter(|w| w.toplevel().is_some_and(|t| t.parent().is_none()))
             .filter_map(|w| self.space.element_geometry(w))
@@ -245,7 +245,7 @@ impl InfinityDesk {
             return;
         };
         let gap = self.config.gaps;
-        let screen = self.monitor.canvas.screen_size();
+        let screen = self.monitor.canvas.area().size;
         // Start and length on one axis, with the gap on both sides.
         let axis = |cluster: (i32, i32), window: (i32, i32), screen: i32| {
             let (start, len) = if cluster.1 + 2 * gap <= screen {

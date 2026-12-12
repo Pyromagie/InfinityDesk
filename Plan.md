@@ -310,6 +310,12 @@ Pyro will in einem eigenen Repo die Dux Modular Shell (`github.com/duxlabs-dev/d
 
 **Vorgehen, wenn es dran ist:** Protokolle in der Reihenfolge Sperre → Leerlauf → Fensterliste → Zwischenablage → Screenshots → Nachtlicht → Monitore bauen, dabei jeweils mit dem passenden DMS-Teil prüfen (wenn möglich auch headless mit einem kleinen Test-Client). Den Fork selbst schreibt Pyro (eigenes Repo).
 
+## 7d. Grundlage für Shells (begonnen 12.12.2026)
+
+Pyro: InfinityDesk so anpassen, dass man Shells darauf portieren kann; danach ein zweites Repo für DMS („InfinityDMS“). DMS 2.0.0 lief schon unverändert darauf (Leiste, Hintergrund, Launcher; im unsichtbaren KWin geprüft).
+
+- ✅ Platz für Leisten (12.12.2026): Was eine Leiste reserviert (exclusive zone), lassen neue Fenster, Größen, Vorlagen, Mod+A, Übersicht und das Einrasten frei. Vollbild nimmt den ganzen Bildschirm. Kommt oder geht eine Leiste, bleibt stehen, was in der freien Ecke oben links war. Offene Fenster behalten ihre Größe.
+
 ## 8. Offene Fragen
 
 - Bedienung des Ganzen (Punkt 6)

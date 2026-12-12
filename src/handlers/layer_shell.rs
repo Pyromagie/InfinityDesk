@@ -51,7 +51,8 @@ impl WlrLayerShellHandler for InfinityDesk {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
-        for output in self.monitor.outputs() {
+        let outputs: Vec<Output> = self.monitor.outputs().cloned().collect();
+        for output in &outputs {
             let mut map = layer_map_for_output(output);
             let layer = map
                 .layers()
@@ -59,6 +60,8 @@ impl WlrLayerShellHandler for InfinityDesk {
                 .cloned();
             if let Some(layer) = layer {
                 map.unmap_layer(&layer);
+                drop(map);
+                self.update_area(output);
             }
         }
 
@@ -71,6 +74,20 @@ impl WlrLayerShellHandler for InfinityDesk {
 }
 
 impl InfinityDesk {
+    /// Bars reserve a part of the screen: windows are laid out beside it.
+    fn update_area(&mut self, output: &Output) {
+        let area = layer_map_for_output(output).non_exclusive_zone();
+        let Some(i) = self.monitor.position(output) else {
+            return;
+        };
+        self.on_monitor(i, |state| {
+            if state.monitor.canvas.area() != area {
+                state.monitor.canvas.set_area(area);
+                state.fit_fullscreen();
+            }
+        });
+    }
+
     /// Must be called on every commit: arranges layer surfaces and sends their initial configure.
     pub fn handle_layer_commit(&mut self, surface: &WlSurface) {
         let Some(output) = self.layer_output(surface) else {
@@ -85,6 +102,7 @@ impl InfinityDesk {
         };
         map.arrange();
         drop(map);
+        self.update_area(&output);
 
         let shown = with_renderer_surface_state(surface, |s| s.buffer().is_some()) == Some(true);
         let was = with_states(surface, |states| {

@@ -161,7 +161,7 @@ impl InfinityDesk {
         let rects: Vec<Rect> = (members.iter())
             .map(|m| self.target_rect(&m.window).unwrap_or(m.initial_geo))
             .collect();
-        let to = self.monitor.canvas.screen_size();
+        let to = self.monitor.canvas.area().size;
         let mut moved = resize::to_screen(&rects, old, from, to, self.config.gaps);
         let fits = members.iter().zip(&moved).all(|(m, r)| {
             let toplevel = m.window.toplevel().unwrap();
@@ -193,7 +193,7 @@ impl InfinityDesk {
         let dragged = windows.iter().position(|w| w == window).unwrap_or(0);
         let min: Vec<_> = windows.iter().map(min_size).collect();
         let monitor = &self.monitor.list[self.monitor_of(window)];
-        let screen = monitor.canvas.screen_size();
+        let screen = monitor.canvas.area().size;
         let gap = self.config.gaps;
         let (follow, delta, sign) =
             resize::toggle(&rects, &min, dragged, edges, shift, screen, gap).unwrap_or_default();

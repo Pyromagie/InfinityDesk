@@ -1730,6 +1730,45 @@ fn fullscreen_covers_the_screen_and_gives_the_place_back() {
 }
 
 #[test]
+fn windows_are_laid_out_beside_a_bar() {
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    let (bar, layer) = client.open_bar(KeyboardInteractivity::None);
+    layer.set_exclusive_zone(40);
+    bar.commit();
+    client.sync();
+    client.open("one", "One");
+    // Where the window is on the screen.
+    let on_screen = || {
+        let view = desk.numbers("local v = desk.outputs()[1].view return v.x, v.y");
+        let rect = desk.rect("one");
+        [rect[0] - view[0], rect[1] - view[1]]
+    };
+    let height: i64 = 1080 - 40 - 32;
+    assert_eq!(desk.rect("one")[2..], [HALF.0, height]);
+    assert_eq!(on_screen(), [16, 56]);
+    // Fullscreen covers the bar, and comes back to the free part.
+    desk.eval("desk.run(desk.fullscreen)");
+    client.sync();
+    assert_eq!(desk.rect("one")[2..], [1920, 1080]);
+    assert_eq!(on_screen(), [0, 0]);
+    desk.eval("desk.run(desk.fullscreen)");
+    client.sync();
+    assert_eq!(on_screen(), [16, 56]);
+    // The bar goes and comes back: what was in the corner stays in the corner.
+    layer.destroy();
+    client.sync();
+    assert_eq!(on_screen(), [16, 16]);
+    let (bar, layer) = client.open_bar(KeyboardInteractivity::None);
+    layer.set_exclusive_zone(40);
+    bar.commit();
+    client.sync();
+    assert_eq!(on_screen(), [16, 56]);
+    desk.eval("desk.run(desk.align)");
+    assert_eq!(on_screen(), [16, 56]);
+}
+
+#[test]
 fn new_windows_open_behind_a_fullscreen_window() {
     let desk = Desk::start("desk.animation { duration_ms = 0 }");
     let mut game = Client::connect(&desk);
