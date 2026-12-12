@@ -391,6 +391,7 @@ desk.colors { background = "#1a1a1f", grid = "#474752", accent = "#59a6ff", bord
 -- desk.recent_windows, desk.screens_off, desk.toggle_shortcuts_inhibit, desk.quit
 desk.bind("Mod+B", desk.spawn("firefox"))
 desk.bind("Mod+L", desk.focus("right"))
+-- desk.unbind removes every binding of that key press ("Super+Tab" also removes "Mod+Tab").
 desk.unbind("Mod+Tab")
 
 -- Mouse buttons (MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward) take

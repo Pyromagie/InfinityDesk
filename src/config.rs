@@ -528,14 +528,23 @@ impl Keys {
     /// Does a key press, mouse button or scrolling (and the modifiers held) match? `mod_key`:
     /// what "Mod" stands for.
     pub fn matches(&self, key: Key, mods: &ModifiersState, mod_key: Modifier) -> bool {
+        self.key == key && self.held(mod_key) == (mods.logo, mods.alt, mods.ctrl, mods.shift)
+    }
+
+    /// The modifiers to hold (Super, Alt, Ctrl, Shift), with "Mod" as `mod_key`.
+    fn held(&self, mod_key: Modifier) -> (bool, bool, bool, bool) {
         let is_mod = |m| self.mod_key && mod_key == m;
-        self.key == key
-            && (
-                self.logo || is_mod(Modifier::Super),
-                self.alt || is_mod(Modifier::Alt),
-                self.ctrl || is_mod(Modifier::Ctrl),
-                self.shift,
-            ) == (mods.logo, mods.alt, mods.ctrl, mods.shift)
+        (
+            self.logo || is_mod(Modifier::Super),
+            self.alt || is_mod(Modifier::Alt),
+            self.ctrl || is_mod(Modifier::Ctrl),
+            self.shift,
+        )
+    }
+
+    /// Would the same press trigger both? ("Alt+Tab" and "Mod+Tab" while Mod is Alt.)
+    fn same_press(&self, other: &Keys, mod_key: Modifier) -> bool {
+        self.key == other.key && self.held(mod_key) == other.held(mod_key)
     }
 }
 
@@ -855,7 +864,8 @@ impl Config {
             let keys =
                 parse_keys(&text).map_err(|e| mlua::Error::runtime(format!("unbind {e}")))?;
             let mut config = reading(lua, "unbind")?;
-            config.binds.retain(|b| b.keys != keys);
+            let mod_key = config.mod_key();
+            config.binds.retain(|b| !b.keys.same_press(&keys, mod_key));
             Ok(())
         })?;
         desk.set("unbind", unbind)?;
@@ -1557,6 +1567,7 @@ mod tests {
             desk.bind("mod+t", desk.spawn("kitty"))
             desk.bind("Ctrl+Alt+Shift+F11", desk.fullscreen)
             desk.unbind("Mod+Space")
+            desk.unbind("Super+Tab")
             "#,
         )
         .unwrap();
@@ -1579,6 +1590,9 @@ mod tests {
         assert_eq!(action(&config, "Mod+Space"), None);
         // Built-in ones stay.
         assert_eq!(action(&config, "Mod+Q"), Some(Action::CloseWindow));
+        // Unbinding goes by the press: Super+Tab is Mod+Tab (Mod is Super), Alt+Tab stays.
+        assert_eq!(action(&config, "Mod+Tab"), None);
+        assert_eq!(action(&config, "Alt+Tab"), Some(Action::RecentWindows));
     }
 
     #[test]
