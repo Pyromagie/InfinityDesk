@@ -449,8 +449,9 @@ desk.bind("Mod+G", function()
   desk.run(desk.spawn("kitty"))
   desk.run(desk.center)
 end)
--- A window is a table { id, app_id, title, x, y, width, height, focused, fullscreen, urgent }
--- (x, y: its top-left corner on the canvas).
+-- A window is a table { id, app_id, title, x, y, width, height, focused, fullscreen, urgent,
+-- cluster, output } (x, y: its top-left corner on the canvas; cluster: a number windows docked
+-- together share; output: the name of its monitor).
 local id = desk.on("window.open", function(w)
   if w.app_id == "mpv" then desk.run(desk.fullscreen) end
 end)
@@ -470,6 +471,8 @@ desk.bind("Mod+Period", function()
     if not o.focused then return desk.focus_output(o.name) end
   end
 end)
+-- desk.binds() lists the shortcuts in effect, e.g. { keys = "Super+Shift+Left",
+-- action = "resize", arg = "left" } ("function" for Lua functions).
 -- Keyboard layouts (from desk.input's xkb layout, e.g. "us,de"): desk.keyboard_layouts() is
 -- { names = { "English (US)", "German" }, current = 1 }; desk.set_keyboard_layout(2) switches.
 -- These and desk.run work only inside functions given to desk.on and desk.bind.
@@ -480,6 +483,7 @@ end)
 -- window.fullscreen (w, on), window.urgent (w, on; it wants attention), cluster.dock (w, w),
 -- cluster.undock (w), view.overview (on),
 -- output.changed (; monitors connected, disconnected or with other settings),
+-- output.focus (; another monitor is the current one),
 -- config.reloaded (), config.error (message; the changed config has an error, its settings
 -- stay), keyboard.layout (; another layout is active), desk.start ()
 ```
@@ -501,6 +505,19 @@ with all windows, then `view.overview` saying whether the overview is open. A pr
 reading is dropped.
 
 Programs started inside InfinityDesk find it through `$INFINITYDESK_SOCKET`.
+
+### Shells
+
+Desktop shells (bar, launcher, notifications, lock screen) use the standard Wayland protocols,
+so many run without changes. What is particular to InfinityDesk:
+
+- There are no workspaces. Windows docked together form a cluster (`cluster` in the window
+  tables); `desk.window_focus(id)` goes to one, `desk.run(desk.overview)` shows them all.
+- A shell recognizes InfinityDesk by `$INFINITYDESK_SOCKET`, follows `msg events` and asks or
+  acts through `msg eval` (`desk.windows()`, `desk.outputs()`, `desk.binds()`,
+  `desk.keyboard_layouts()`, `desk.run(desk.quit)`, `desk.run(desk.screens_off)`).
+- Start it with `desk.spawn_at_startup`, or as a systemd service with
+  `systemctl --user add-wants infinitydesk-session.target <name>.service` (standalone only).
 
 A mistake (a typo in a setting name, a wrong type, a value out of range) is logged with the
 setting, file and line. At startup the defaults are used instead; while running, the previous

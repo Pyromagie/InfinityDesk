@@ -331,6 +331,7 @@ impl InfinityDesk {
                     self.monitor.current = i;
                     // The screen lock on the monitor with the pointer has the keyboard.
                     self.refocus();
+                    self.emit("output.focus", &[], None);
                 }
                 pos
             }
@@ -383,6 +384,7 @@ impl InfinityDesk {
         }
         self.monitor.current = i;
         self.refocus();
+        self.emit("output.focus", &[], None);
         let middle = self.monitor.canvas.viewport_center();
         self.pointer_moved(middle, InputTime::now());
     }

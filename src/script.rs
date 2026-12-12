@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// The events scripts can react to, and what their function gets.
-pub const EVENTS: [&str; 14] = [
+pub const EVENTS: [&str; 15] = [
     "window.open",       // (window)
     "window.close",      // (window)
     "window.focus",      // (window), or nothing when no window is active any more
@@ -36,6 +36,7 @@ pub const EVENTS: [&str; 14] = [
     "cluster.undock",    // (window): pulled out of its cluster
     "view.overview",     // (on)
     "output.changed",    // (): monitors connected, disconnected or with other settings
+    "output.focus",      // (): another monitor is the current one
     "config.reloaded",   // ()
     "config.error",      // (message): the changed config has an error, the settings stay
     "keyboard.layout",   // (): another keyboard layout is active, see `keyboard_layouts()`
@@ -60,9 +61,10 @@ const MAX_EVENTS: usize = 1000;
 /// - `window_move(id, x, y)`: moves the window's cluster so that the window's top-left corner is at x, y
 /// - `outputs()`: all monitors, `focus_output(name)`: makes that one the current one (true if it
 ///   is there)
+/// - `binds()`: the shortcuts in effect, `{ keys, action, arg }`
 /// - `keyboard_layouts()`: `{ names = {...}, current = n }`, `set_keyboard_layout(n)`: makes
 ///   layout n (from 1) the active one (true if it is there)
-pub const REACHING: [&str; 10] = [
+pub const REACHING: [&str; 11] = [
     "run",
     "windows",
     "focused",
@@ -71,6 +73,7 @@ pub const REACHING: [&str; 10] = [
     "window_move",
     "outputs",
     "focus_output",
+    "binds",
     "keyboard_layouts",
     "set_keyboard_layout",
 ];
@@ -122,6 +125,10 @@ struct WindowInfo {
     focused: bool,
     fullscreen: bool,
     urgent: bool,
+    /// The lowest window number in its cluster: windows docked together share it.
+    cluster: u64,
+    /// The monitor it counts to.
+    output: String,
 }
 
 /// A window's number for scripts, the same as long as it is open.
@@ -148,6 +155,8 @@ impl WindowInfo {
         t.set("focused", self.focused)?;
         t.set("fullscreen", self.fullscreen)?;
         t.set("urgent", self.urgent)?;
+        t.set("cluster", self.cluster)?;
+        t.set("output", self.output.as_str())?;
         Ok(t)
     }
 
@@ -160,9 +169,12 @@ impl WindowInfo {
         let (loc, size) = (self.rect.loc, self.rect.size);
         let _ = write!(
             out,
-            ",\"x\":{},\"y\":{},\"width\":{},\"height\":{},\"focused\":{},\"fullscreen\":{},\"urgent\":{}}}",
+            ",\"x\":{},\"y\":{},\"width\":{},\"height\":{},\"focused\":{},\"fullscreen\":{},\"urgent\":{}",
             loc.x, loc.y, size.w, size.h, self.focused, self.fullscreen, self.urgent
         );
+        let _ = write!(out, ",\"cluster\":{},\"output\":", self.cluster);
+        json_string(&self.output, out);
+        out.push('}');
     }
 }
 
@@ -320,7 +332,15 @@ impl InfinityDesk {
 
     fn window_info(&self, window: &Window) -> WindowInfo {
         let (app_id, title) = app_id_and_title(window.toplevel().unwrap());
+        let members = self.clusters.members(window);
+        let monitor = &self.monitor.list[self.monitor_of(window)];
         WindowInfo {
+            cluster: members.iter().map(window_id).min().unwrap_or_default(),
+            output: monitor
+                .output
+                .as_ref()
+                .map(|o| o.name())
+                .unwrap_or_default(),
             id: window_id(window),
             app_id,
             title,
@@ -506,6 +526,18 @@ impl InfinityDesk {
                 }
                 Ok(i.is_some())
             })?;
+            let binds = scope.create_function(|lua, ()| {
+                let s = state.borrow();
+                let tables = s.config.binds.iter().map(|bind| {
+                    let t = lua.create_table()?;
+                    t.set("keys", bind.keys.name(s.config.mod_key()))?;
+                    let (action, arg) = bind.action.name();
+                    t.set("action", action)?;
+                    t.set("arg", arg)?;
+                    Ok(t)
+                });
+                lua.create_sequence_from(tables.collect::<mlua::Result<Vec<_>>>()?)
+            })?;
             let keyboard_layouts = scope.create_function(|lua, ()| {
                 let (names, current) = state.borrow_mut().keyboard_layouts();
                 let t = lua.create_table()?;
@@ -530,6 +562,7 @@ impl InfinityDesk {
                 window_move,
                 outputs,
                 focus_output,
+                binds,
                 keyboard_layouts,
                 set_keyboard_layout,
             ];
@@ -664,6 +697,8 @@ mod tests {
             focused: true,
             fullscreen: false,
             urgent: false,
+            cluster: 3,
+            output: "DP-1".into(),
         };
         let event = Event {
             name: "window.fullscreen",
@@ -671,7 +706,7 @@ mod tests {
             on: Some(true),
             message: None,
         };
-        let line = r#"{"event":"window.fullscreen","windows":[{"id":3,"app_id":"kitty","title":"say \"hi\"","x":-10,"y":20,"width":300,"height":400,"focused":true,"fullscreen":false,"urgent":false}],"on":true}"#;
+        let line = r#"{"event":"window.fullscreen","windows":[{"id":3,"app_id":"kitty","title":"say \"hi\"","x":-10,"y":20,"width":300,"height":400,"focused":true,"fullscreen":false,"urgent":false,"cluster":3,"output":"DP-1"}],"on":true}"#;
         assert_eq!(event.json(), format!("{line}\n"));
         let event = Event {
             name: "config.reloaded",

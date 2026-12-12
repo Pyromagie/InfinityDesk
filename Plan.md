@@ -315,6 +315,8 @@ Pyro will in einem eigenen Repo die Dux Modular Shell (`github.com/duxlabs-dev/d
 Pyro: InfinityDesk so anpassen, dass man Shells darauf portieren kann; danach ein zweites Repo für DMS („InfinityDMS“). DMS 2.0.0 lief schon unverändert darauf (Leiste, Hintergrund, Launcher; im unsichtbaren KWin geprüft).
 
 - ✅ Platz für Leisten (12.12.2026): Was eine Leiste reserviert (exclusive zone), lassen neue Fenster, Größen, Vorlagen, Mod+A, Übersicht und das Einrasten frei. Vollbild nimmt den ganzen Bildschirm. Kommt oder geht eine Leiste, bleibt stehen, was in der freien Ecke oben links war. Offene Fenster behalten ihre Größe.
+- ✅ Abfragen für Shells (12.12.2026, nur Ergänzungen): Fenster haben `cluster` (kleinste Fensternummer im Cluster; das Gegenstück zu Arbeitsflächen) und `output`; Ereignis `output.focus`; `desk.binds()` für eine Tastenkürzel-Übersicht. Beschrieben in der README unter „Shells“.
+- Als Nächstes: eigenes Repo für DMS („InfinityDMS“), Pyros Wunsch: InfinityDesk zuerst.
 
 ## 8. Offene Fragen
 

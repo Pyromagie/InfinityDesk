@@ -1666,6 +1666,49 @@ fn scripts_get_the_events_in_order() {
 }
 
 #[test]
+fn shells_learn_clusters_monitors_and_shortcuts() {
+    let desk = Desk::start_with(
+        2,
+        r#"desk.bind("Mod+G", desk.spawn("foot"))
+           focused = {}
+           desk.on("output.focus", function()
+             for _, o in ipairs(desk.outputs()) do
+               if o.focused then table.insert(focused, o.name) end
+             end
+           end)
+           function shortcut(keys)
+             for _, b in ipairs(desk.binds()) do
+               if b.keys == keys then return b.action, b.arg end
+             end
+           end"#,
+    );
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    // Docked windows share their cluster, pulled apart they do not.
+    let clusters = "return find('one').cluster, find('two').cluster";
+    let together = desk.numbers(clusters);
+    assert_eq!(together[0], together[1]);
+    assert_eq!(desk.eval("return find('one').output"), [r#""headless""#]);
+    desk.input("move 1000 0");
+    desk.input("move -100 0");
+    let seen = desk.eval("return table.concat(focused, ' ')");
+    assert_eq!(seen, [r#""headless-2 headless""#]);
+    desk.eval("desk.focus_output('headless-2')");
+    client.open("three", "Three");
+    assert_eq!(
+        desk.eval("return find('three').output"),
+        [r#""headless-2""#]
+    );
+    assert_ne!(desk.numbers("return find('three').cluster"), [together[0]]);
+    // The shortcuts in effect, with Mod as the key it stands for.
+    let resize = desk.eval("return shortcut('Super+Shift+Left')");
+    assert_eq!(resize, [r#""resize""#, r#""left""#]);
+    let spawn = desk.eval("return shortcut('Super+g')");
+    assert_eq!(spawn, [r#""spawn""#, r#""foot""#]);
+}
+
+#[test]
 fn scripts_setting_off_more_and_more_events_do_not_freeze_the_desk() {
     // Each layout change switches the layout twice more: twice as many events in each round.
     let desk = Desk::start(

@@ -501,6 +501,30 @@ const BUTTONS: [(&str, u32); 5] = [
 ];
 
 impl Keys {
+    /// As written in the config, with "Mod" resolved to the key it stands for.
+    pub fn name(&self, mod_key: Modifier) -> String {
+        let is_mod = |m| self.mod_key && mod_key == m;
+        let mods = [
+            (self.logo || is_mod(Modifier::Super), "Super"),
+            (self.ctrl || is_mod(Modifier::Ctrl), "Ctrl"),
+            (self.alt || is_mod(Modifier::Alt), "Alt"),
+            (self.shift, "Shift"),
+        ];
+        let mut name: String = (mods.into_iter())
+            .filter(|(held, _)| *held)
+            .flat_map(|(_, m)| [m, "+"])
+            .collect();
+        match self.key {
+            Key::Sym(sym) => name.push_str(&xkb::keysym_get_name(sym)),
+            Key::Button(code) => {
+                let button = BUTTONS.iter().find(|(_, c)| *c == code);
+                name.push_str(button.map_or("", |(n, _)| n));
+            }
+            Key::Scroll => name.push_str("Scroll"),
+        }
+        name
+    }
+
     /// Does a key press, mouse button or scrolling (and the modifiers held) match? `mod_key`:
     /// what "Mod" stands for.
     pub fn matches(&self, key: Key, mods: &ModifiersState, mod_key: Modifier) -> bool {
@@ -576,6 +600,25 @@ impl Action {
             Key::Button(_) | Key::Scroll if matches!(self, Action::Lua(_)) => false,
             Key::Button(_) => drag,
             Key::Scroll => *self == Action::ScrollZoom,
+        }
+    }
+}
+
+impl Action {
+    /// Its name in the config (without "desk."), and the argument if it takes one.
+    pub fn name(&self) -> (&'static str, Option<String>) {
+        match self {
+            Action::Spawn(command) => ("spawn", Some(command.clone())),
+            Action::Lua(_) => ("function", None),
+            Action::Focus(d) | Action::Swap(d) | Action::Resize(d) | Action::Pan(d) => {
+                let named = DIR_ACTIONS.iter().find(|(_, make)| make(*d) == *self);
+                let dir = d.key().to_ascii_lowercase();
+                (named.map_or("", |(n, _)| n), Some(dir))
+            }
+            simple => {
+                let named = SIMPLE_ACTIONS.iter().find(|(_, a)| a == simple);
+                (named.map_or("", |(n, _)| n), None)
+            }
         }
     }
 }
@@ -1778,6 +1821,17 @@ mod tests {
             err.contains(r#"desk.focus("west"): expected "left""#),
             "{err}"
         );
+    }
+
+    #[test]
+    fn shortcut_names_read_back() {
+        for bind in Config::default().binds {
+            let name = bind.keys.name(Modifier::Super);
+            let read = parse_keys(&name).unwrap();
+            assert_eq!(read.key, bind.keys.key, "{name}");
+            assert_eq!(read.name(Modifier::Super), name);
+            assert!(!bind.action.name().0.is_empty(), "{name}");
+        }
     }
 
     #[test]
