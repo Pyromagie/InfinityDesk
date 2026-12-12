@@ -52,9 +52,7 @@ impl InfinityDesk {
     /// the keyboard, any other click takes it away again.
     pub fn click_layer(&mut self, pos: Point<f64, Logical>, layers: &[Layer]) {
         let screen = self.monitor.canvas.canvas_to_screen(pos);
-        let under = self.monitor.output.as_ref().and_then(|output| {
-            let map = layer_map_for_output(output);
-            let layer = layers.iter().find_map(|&l| map.layer_under(l, screen))?;
+        let under = self.layer_hit(screen, layers).and_then(|(layer, _, _)| {
             (layer.can_receive_keyboard_focus()).then(|| layer.wl_surface().clone())
         });
         self.layer_focus = under;

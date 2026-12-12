@@ -39,7 +39,7 @@ use crate::{
 use smithay::{
     backend::{input::TouchSlot, renderer::element::RenderElementStates},
     desktop::{
-        PopupManager, Space, Window, WindowSurfaceType, layer_map_for_output,
+        LayerSurface, PopupManager, Space, Window, WindowSurfaceType, layer_map_for_output,
         space::SpaceElement,
         utils::{
             OutputPresentationFeedback, send_frames_surface_tree,
@@ -1152,15 +1152,27 @@ impl InfinityDesk {
         pos: Point<f64, Logical>,
         layers: &[Layer],
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let map = layer_map_for_output(self.monitor.output.as_ref()?);
         let screen = self.monitor.canvas.canvas_to_screen(pos);
+        let (_, surface, p) = self.layer_hit(screen, layers)?;
+        // Unzoomed: the surface gets screen pixels, not canvas pixels.
+        Some((surface, pos - screen + p))
+    }
+
+    /// The topmost layer surface on `layers` that takes input at a screen point, with the
+    /// surface hit and where it is on the screen. A surface that lets the point through (like
+    /// a screen-sized menu cover outside its menu) does not hide the ones below.
+    pub fn layer_hit(
+        &self,
+        screen: Point<f64, Logical>,
+        layers: &[Layer],
+    ) -> Option<(LayerSurface, WlSurface, Point<f64, Logical>)> {
+        let map = layer_map_for_output(self.monitor.output.as_ref()?);
         layers.iter().find_map(|&l| {
-            let layer = map.layer_under(l, screen)?;
-            let loc = map.layer_geometry(layer)?.loc;
-            layer
-                .surface_under(screen - loc.to_f64(), WindowSurfaceType::ALL)
-                // Unzoomed: the surface gets screen pixels, not canvas pixels.
-                .map(|(s, p)| (s, pos - screen + (p + loc).to_f64()))
+            map.layers_on(l).rev().find_map(|layer| {
+                let loc = map.layer_geometry(layer)?.loc;
+                let (s, p) = layer.surface_under(screen - loc.to_f64(), WindowSurfaceType::ALL)?;
+                Some((layer.clone(), s, (p + loc).to_f64()))
+            })
         })
     }
 }

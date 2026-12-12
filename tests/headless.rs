@@ -25,8 +25,8 @@ use std::{
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
     protocol::{
-        wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry,
-        wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch,
+        wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
+        wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch,
     },
 };
 use wayland_protocols::wp::commit_timing::v1::client::{
@@ -1449,6 +1449,7 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, usize> for 
 
 delegate_noop!(Windows: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(Windows: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
+delegate_noop!(Windows: ignore wl_region::WlRegion);
 delegate_noop!(Windows: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(Windows: ignore ShortcutsManager);
 delegate_noop!(Windows: ignore ZwpPointerConstraintsV1);
@@ -2931,6 +2932,34 @@ fn the_screen_can_be_locked_while_monitors_come_and_go() {
     lock.unlock_and_destroy();
     locker.sync();
     assert!(client.has_keyboard(0));
+}
+
+#[test]
+fn clicks_pass_through_a_menu_cover_to_the_bar_below() {
+    // DMS opens a menu as a screen-sized layer surface above its bar that takes clicks only on
+    // the menu; a click anywhere else must reach what is below, the bar included.
+    let desk = Desk::start("");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    let (bar, _) = client.open_bar(KeyboardInteractivity::OnDemand);
+    let qh = client.queue.handle();
+    let w = &mut client.windows;
+    let cover = w.compositor.as_ref().unwrap().create_surface(&qh, ());
+    let shell = w.layer_shell.as_ref().unwrap();
+    let layer =
+        shell.get_layer_surface(&cover, None, Layer::Top, "menu".into(), &qh, cover.clone());
+    use zwlr_layer_surface_v1::Anchor;
+    layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
+    let nothing = w.compositor.as_ref().unwrap().create_region(&qh, ());
+    cover.set_input_region(Some(&nothing));
+    cover.commit();
+    client.sync();
+    desk.input("move -300 0; button left down; button left up");
+    assert!(client.has_keyboard(0));
+    desk.input("move 300 -530; button left down; button left up");
+    client.sync();
+    assert_eq!(client.windows.pointer.as_ref(), Some(&bar));
+    assert_eq!(client.windows.focus.as_ref(), Some(&bar));
 }
 
 #[test]
