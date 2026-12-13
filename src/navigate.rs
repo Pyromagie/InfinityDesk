@@ -273,8 +273,7 @@ impl InfinityDesk {
     /// (the one chosen meanwhile by click or Mod+arrow, else the one before), shown as
     /// desk.align shows it; without one, back to the view before.
     pub fn toggle_overview(&mut self) {
-        if let Some(overview) = self.monitor.overview.take() {
-            self.emit("view.overview", &[], Some(false));
+        if let Some(overview) = self.end_overview() {
             match self.active {
                 Some(_) => self.align_cluster(),
                 None => self.glide_view(|c| c.set_view(overview.view.0, overview.view.1)),
@@ -331,11 +330,18 @@ impl InfinityDesk {
 
     /// A window was clicked in the overview: it gets focused and the overview closes there.
     pub fn choose_in_overview(&mut self, window: &Window) {
-        if self.monitor.overview.take().is_some() {
-            self.emit("view.overview", &[], Some(false));
-        }
+        self.end_overview();
         self.focus_window(window);
         self.align_cluster();
+    }
+
+    /// Closes the overview without moving the view (a click on a window then is a click again).
+    pub fn end_overview(&mut self) -> Option<Overview> {
+        let overview = self.monitor.overview.take();
+        if overview.is_some() {
+            self.emit("view.overview", &[], Some(false));
+        }
+        overview
     }
 
     /// Changes the view with `change` and lets it glide there (see `Canvas::glide`).

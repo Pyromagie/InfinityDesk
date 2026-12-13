@@ -626,6 +626,17 @@ impl InfinityDesk {
             // Moving around ends fullscreen first.
             action => {
                 self.end_fullscreen();
+                // These set a view of their own: the overview is over. (Mod+arrow chooses in it.)
+                if matches!(
+                    action,
+                    Action::Center
+                        | Action::Align
+                        | Action::Pan(_)
+                        | Action::ZoomIn
+                        | Action::ZoomOut
+                ) {
+                    self.end_overview();
+                }
                 match action {
                     Action::Focus(dir) => self.focus_in(dir),
                     Action::Swap(dir) => self.swap_in(dir),

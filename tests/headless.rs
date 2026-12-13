@@ -2680,6 +2680,26 @@ fn leaving_the_overview_aligns_like_mod_a() {
 }
 
 #[test]
+fn a_key_that_sets_the_view_ends_the_overview() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    let view = "local v = desk.outputs()[1].view \
+                return math.floor(v.x), math.floor(v.y), math.floor(v.zoom * 1000)";
+    // Centered from the overview, a click on the window is just a click: the view stays.
+    desk.eval("desk.run(desk.overview) desk.run(desk.center)");
+    let centered = desk.numbers(view);
+    desk.input("button left down; button left up");
+    assert_eq!(desk.numbers(view), centered);
+    // After Mod+A from the overview, Mod+Tab opens it again instead of leaving it.
+    desk.eval("desk.run(desk.overview) desk.run(desk.align) desk.run(desk.overview)");
+    assert_eq!(
+        desk.eval("return desk.outputs()[1].view.zoom < 1"),
+        ["true"]
+    );
+}
+
+#[test]
 fn leaving_the_overview_goes_to_the_active_window_even_if_none_was_chosen() {
     let desk = Desk::start("desk.animation { duration_ms = 0 }");
     let mut client = Client::connect(&desk);
