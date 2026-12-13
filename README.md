@@ -261,7 +261,9 @@ cargo run --release -- -c firefox    # with a program inside
   the wallpaper stays fixed behind the moving canvas. Windows are laid out beside the space a bar
   reserves (fullscreen covers it)
 - **X11 programs** (Steam, older games and tools) through `xwayland-satellite`, if it is
-  installed. InfinityDesk claims a free X display for the programs it starts (`DISPLAY`).
+  installed. InfinityDesk claims a free X display for the programs it starts (`DISPLAY`). Only
+  programs of your own user get in, and sandboxed apps only with X11 access (see
+  `desk.xwayland`).
 
 ## Controls (provisional)
 
@@ -429,6 +431,12 @@ desk.env { QT_QPA_PLATFORM = "wayland", MOZ_ENABLE_WAYLAND = "1" }
 -- Pointer theme and size (also passed to programs as XCURSOR_THEME / XCURSOR_SIZE).
 -- Unset: XCURSOR_THEME / XCURSOR_SIZE, else the GNOME/GTK desktop settings.
 desk.cursor { theme = "Adwaita", size = 24 }
+
+-- X11 programs connect through the socket file in /tmp/.X11-unix. abstract_socket = true lets them
+-- also use the abstract socket (some containers that share the network but not /tmp/.X11-unix
+-- need it), but then sandboxed apps with network access (Flatpak) reach X11 programs too, even
+-- without X11 access. Read at the start.
+desk.xwayland { abstract_socket = false }
 
 -- Window rules: for windows whose app id and/or title match (regular expressions, searched like
 -- in niri), when they open. Every matching rule counts, later ones win.

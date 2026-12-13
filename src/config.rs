@@ -21,6 +21,7 @@
 //! desk.spawn_at_startup("awww-daemon")
 //! desk.env { QT_QPA_PLATFORM = "wayland" }
 //! desk.cursor { theme = "Adwaita", size = 24 }
+//! desk.xwayland { abstract_socket = false }
 //! desk.window_rule { match = { app_id = "^firefox$" }, width = "full", height = "full",
 //!                    open_fullscreen = false, dock = true }
 //! desk.output { name = "DP-2", mode = "3440x1440@175", scale = 1.0, transform = "normal",
@@ -112,6 +113,8 @@ pub struct Config {
     /// Pointer theme and size; `None`: see `cursor::theme_and_size`.
     pub cursor_theme: Option<String>,
     pub cursor_size: Option<u32>,
+    /// X11 programs may also connect on the abstract socket (see `xwayland.rs`); read at the start.
+    pub xwayland_abstract: bool,
     pub window_rules: Vec<WindowRule>,
     pub outputs: Vec<OutputConfig>,
     /// Settings from monitor settings programs, by monitor name; they win over `outputs`.
@@ -391,6 +394,7 @@ impl Default for Config {
             env: Vec::new(),
             cursor_theme: None,
             cursor_size: None,
+            xwayland_abstract: false,
             window_rules: Vec::new(),
             outputs: Vec::new(),
             tool_outputs: Vec::new(),
@@ -803,7 +807,7 @@ impl Config {
         script::safeguard(&lua)?;
         lua.set_app_data(Config::default());
         let desk = lua.create_table()?;
-        let sections: [(&str, Section); 10] = [
+        let sections: [(&str, Section); 11] = [
             ("input", input),
             ("canvas", canvas),
             ("layout", layout),
@@ -811,6 +815,7 @@ impl Config {
             ("colors", colors),
             ("env", env),
             ("cursor", cursor),
+            ("xwayland", xwayland),
             ("window_rule", window_rule),
             ("output", output),
             ("animation", animation),
@@ -1242,6 +1247,13 @@ fn cursor(config: &mut Config, t: &Table) -> mlua::Result<()> {
     Ok(())
 }
 
+fn xwayland(config: &mut Config, t: &Table) -> mlua::Result<()> {
+    check_keys(t, "xwayland", &["abstract_socket"])?;
+    let abstract_socket = get::<bool>(t, "xwayland", "abstract_socket")?;
+    config.xwayland_abstract = abstract_socket.unwrap_or(config.xwayland_abstract);
+    Ok(())
+}
+
 fn window_rule(config: &mut Config, t: &Table) -> mlua::Result<()> {
     let known = ["match", "width", "height", "open_fullscreen", "dock"];
     check_keys(t, "window_rule", &known)?;
@@ -1416,6 +1428,7 @@ mod tests {
             desk.env { QT_QPA_PLATFORM = "wayland", XCURSOR_SIZE = "32" }
             desk.env { XCURSOR_SIZE = "24" }
             desk.cursor { theme = "Adwaita" }
+            desk.xwayland { abstract_socket = true }
             "##,
         )
         .unwrap();
@@ -1470,6 +1483,7 @@ mod tests {
         );
         assert_eq!(config.cursor_theme.as_deref(), Some("Adwaita"));
         assert_eq!(config.cursor_size, None);
+        assert!(config.xwayland_abstract);
     }
 
     #[test]

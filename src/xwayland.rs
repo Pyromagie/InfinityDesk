@@ -10,6 +10,13 @@
 //! X11 programs connect to the abstract socket `@/tmp/.X11-unix/XN` first, which any user can
 //! create. So a display only counts as free if we get that one too; otherwise another user could
 //! listen in on our programs.
+//!
+//! By default nobody is let in on the abstract socket: X11 programs are refused there and use the
+//! socket file instead (libxcb and xtrans do on their own). Abstract sockets belong to the network
+//! namespace, so sandboxed apps that share the network (Flatpak with `--share=network`) could reach
+//! the display without X11 access; Xwayland lets in every program of the same user. The socket
+//! file is only there for those given X11 access. `desk.xwayland { abstract_socket = true }`
+//! hands it to xwayland-satellite too.
 
 use std::{
     ffi::OsStr,
@@ -50,7 +57,8 @@ pub struct XDisplay {
 
 impl XDisplay {
     /// `None`: xwayland-satellite is missing or there is no free display (logged).
-    pub fn start(wayland_socket: &OsStr) -> Option<Self> {
+    /// `abstract_socket`: X11 programs may connect on the abstract socket too.
+    pub fn start(wayland_socket: &OsStr, abstract_socket: bool) -> Option<Self> {
         // Others cannot replace our socket file only in root's directory with the sticky bit.
         let dir = fs::metadata("/tmp/.X11-unix");
         if !dir.is_ok_and(|d| d.is_dir() && d.uid() == 0 && d.mode() & 0o1000 != 0) {
@@ -93,18 +101,28 @@ impl XDisplay {
                 socket,
                 listeners: [abstract_listener, listener],
             };
-            return display.run_satellite(wayland_socket).then_some(display);
+            let handed = if abstract_socket {
+                &display.listeners[..]
+            } else {
+                // Held, so nobody else takes it, but refusing: clients use the file instead.
+                refuse(&[display.listeners[0].as_raw_fd()]);
+                &display.listeners[1..]
+            };
+            let fds = handed.iter().map(|l| l.as_raw_fd()).collect();
+            return display
+                .run_satellite(wayland_socket, fds)
+                .then_some(display);
         }
         tracing::warn!("No X11 programs: no free X display");
         None
     }
 
-    /// Starts xwayland-satellite, and again whenever it stops (see `MIN_RUN`).
-    fn run_satellite(&self, wayland_socket: &OsStr) -> bool {
+    /// Starts xwayland-satellite on the sockets `fds`, and again whenever it stops (see
+    /// `MIN_RUN`).
+    fn run_satellite(&self, wayland_socket: &OsStr, fds: Vec<i32>) -> bool {
         // The sockets stay open as long as InfinityDesk runs (`self` lives until it ends).
-        let fds = self.listeners.each_ref().map(|l| l.as_raw_fd());
         let (name, wayland_socket) = (self.name.clone(), wayland_socket.to_owned());
-        let mut child = match spawn_satellite(&name, fds, &wayland_socket) {
+        let mut child = match spawn_satellite(&name, &fds, &wayland_socket) {
             Ok(child) => child,
             Err(err) => {
                 tracing::warn!("No X11 programs: cannot start xwayland-satellite: {err}");
@@ -121,14 +139,14 @@ impl XDisplay {
                         "xwayland-satellite stopped right after starting ({status}), \
                          no new X11 programs until InfinityDesk is restarted"
                     );
-                    return refuse(fds);
+                    return refuse(&fds);
                 }
                 tracing::warn!("xwayland-satellite stopped ({status}), starting it again");
-                child = match spawn_satellite(&name, fds, &wayland_socket) {
+                child = match spawn_satellite(&name, &fds, &wayland_socket) {
                     Ok(child) => child,
                     Err(err) => {
                         tracing::warn!("No X11 programs: cannot start xwayland-satellite: {err}");
-                        return refuse(fds);
+                        return refuse(&fds);
                     }
                 };
             }
@@ -139,15 +157,15 @@ impl XDisplay {
 
 /// Without xwayland-satellite nothing answers on the sockets: X11 programs that connect are
 /// refused right away instead of waiting for ever.
-fn refuse(fds: [i32; 2]) {
-    for fd in fds {
+fn refuse(fds: &[i32]) {
+    for &fd in fds {
         // SAFETY: the sockets stay open as long as InfinityDesk runs (see `run_satellite`).
         let fd = unsafe { BorrowedFd::borrow_raw(fd) };
         let _ = shutdown(fd, Shutdown::Read);
     }
 }
 
-fn spawn_satellite(name: &str, fds: [i32; 2], wayland_socket: &OsStr) -> std::io::Result<Child> {
+fn spawn_satellite(name: &str, fds: &[i32], wayland_socket: &OsStr) -> std::io::Result<Child> {
     let mut command = Command::new("xwayland-satellite");
     command.arg(name);
     for fd in fds {
@@ -156,9 +174,10 @@ fn spawn_satellite(name: &str, fds: [i32; 2], wayland_socket: &OsStr) -> std::io
     command.env("WAYLAND_DISPLAY", wayland_socket);
     // The sockets must stay open in xwayland-satellite (Rust closes them on exec by default).
     // SAFETY: only fcntl calls between fork and exec.
+    let fds = fds.to_vec();
     unsafe {
         command.pre_exec(move || {
-            for fd in fds {
+            for &fd in &fds {
                 fcntl_setfd(BorrowedFd::borrow_raw(fd), FdFlags::empty())?;
             }
             Ok(())

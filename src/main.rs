@@ -72,7 +72,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!("InfinityDesk running on {:?}", state.socket_name);
     if !headless {
-        state.xdisplay = xwayland::XDisplay::start(&state.socket_name);
+        state.xdisplay =
+            xwayland::XDisplay::start(&state.socket_name, state.config.xwayland_abstract);
     }
     if !headless && !nested {
         import_environment(&state);
