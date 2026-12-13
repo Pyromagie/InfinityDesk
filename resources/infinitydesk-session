@@ -8,6 +8,9 @@ log_dir="${XDG_STATE_HOME:-$HOME/.local/state}"
 mkdir -p "$log_dir"
 log="$log_dir/infinitydesk.log"
 [ -f "$log" ] && mv -f "$log" "$log.old"
+# Services that failed while there was no display (a bar restarting right after the last session
+# ended) would else be refused for a while ("start request repeated too quickly"), as niri does.
+systemctl --user reset-failed
 infinitydesk 2> "$log"
 # Ended, also after a crash: services of the graphical session stop and forget the old display.
 systemctl --user stop infinitydesk-session.target
