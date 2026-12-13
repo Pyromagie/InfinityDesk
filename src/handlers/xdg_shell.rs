@@ -88,6 +88,11 @@ impl XdgShellHandler for InfinityDesk {
             }
         }
         self.unplaced.retain(|w| w.toplevel().unwrap() != &surface);
+        // Gone while it asked where it goes: the next one asks.
+        if (self.asking.first()).is_some_and(|w| w.toplevel().unwrap() == &surface) {
+            self.ask_hover = None;
+        }
+        self.asking.retain(|w| w.toplevel().unwrap() != &surface);
     }
 
     fn title_changed(&mut self, surface: ToplevelSurface) {
@@ -279,6 +284,10 @@ impl InfinityDesk {
                     self.emit("window.focus", &[], None);
                 }
             }
+        }
+        // No window left to place a new one next to: it goes where it would without the menu.
+        if self.active.is_none() {
+            self.choose_place(None);
         }
     }
 

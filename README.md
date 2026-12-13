@@ -308,6 +308,9 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 |                                 | at once; Mod + drag still moves windows            |
 | Recently used windows           | Alt + Tab (hold Alt; each Tab goes one further     |
 |                                 | back, the view follows; release to choose)         |
+| Where a new window goes         | W A S D or the arrow keys (or click an arrow):     |
+|                                 | that side of the active window; windows of its     |
+|                                 | cluster there move on. Esc: as without asking      |
 | Open a terminal (kitty)         | Mod + Enter or Mod + T                             |
 | App launcher (fuzzel)           | Mod + Space                                        |
 | Close the focused window        | Mod + Q                                            |
@@ -383,6 +386,10 @@ desk.layout {
   titlebars = false,  -- true: programs draw their own titlebar; else those that can leave it out
   border = 3,         -- frame around the active window in screen pixels (0: none)
   corner_radius = 0,  -- how round window corners are, in canvas pixels (0: square)
+  -- A new window waits and asks on which side of the active window it goes (see Controls).
+  -- Not dialogs, windows with a fixed size (splash screens), window rules below that open them
+  -- free or fullscreen, nor while no window is active.
+  ask_placement = true,
 }
 
 desk.snapping {

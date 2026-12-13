@@ -227,6 +227,52 @@ pub fn dock_spot(
         .copied()
 }
 
+/// Where a new window of `size` goes on the side `dir` (a unit step, e.g. (1, 0) = right) of the
+/// active window `a`, chosen in the placement menu: `gap` beside it and as long as that side (as
+/// wide as its own size the other way). If a window of the cluster lies there, the windows of the
+/// cluster beyond that side move on by the new window and a gap (the indices of `cluster` that
+/// move, and how far). `None` if a window that stays would still be in the way.
+pub fn insert_spot(
+    a: &Rect,
+    dir: (i32, i32),
+    size: Size<i32, Logical>,
+    cluster: &[Rect],
+    gap: i32,
+) -> Option<(Rect, Point<i32, Logical>, Vec<usize>)> {
+    let (al, ar, at, ab) = edges(a);
+    let (loc, size) = match dir {
+        (1, _) => ((ar + gap, at), (size.w, a.size.h)),
+        (-1, _) => ((al - gap - size.w, at), (size.w, a.size.h)),
+        (_, 1) => ((al, ab + gap), (a.size.w, size.h)),
+        _ => ((al, at - gap - size.h), (a.size.w, size.h)),
+    };
+    let spot = Rect::new(loc.into(), size.into());
+    // A window closer than a gap is in the way (exactly a gap away is fine).
+    let room = Rect::new(
+        spot.loc - Point::from((gap, gap)),
+        spot.size + Size::from((2 * gap, 2 * gap)),
+    );
+    let in_way = |r: &Rect| room.overlaps(*r);
+    if !cluster.iter().any(in_way) {
+        return Some((spot, Point::default(), Vec::new()));
+    }
+    let beyond = |r: &Rect| {
+        let (l, rr, t, b) = edges(r);
+        match dir {
+            (1, _) => l >= ar,
+            (-1, _) => rr <= al,
+            (_, 1) => t >= ab,
+            _ => b <= at,
+        }
+    };
+    let moving: Vec<usize> = (0..cluster.len())
+        .filter(|&i| beyond(&cluster[i]))
+        .collect();
+    let staying_in_way = (0..cluster.len()).any(|i| !moving.contains(&i) && in_way(&cluster[i]));
+    let shift = Point::from((dir.0 * (size.0 + gap), dir.1 * (size.1 + gap)));
+    (!staying_in_way).then_some((spot, shift, moving))
+}
+
 /// (left, right, top, bottom)
 fn edges(r: &Rect) -> (i32, i32, i32, i32) {
     (r.loc.x, r.loc.x + r.size.w, r.loc.y, r.loc.y + r.size.h)
@@ -238,6 +284,53 @@ mod tests {
 
     fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect {
         Rectangle::new((x, y).into(), (w, h).into())
+    }
+
+    #[test]
+    fn insert_spot_beside_a_free_side() {
+        // Right of a: tops flush, as high as a, the new window's own width.
+        let a = rect(0, 0, 900, 1000);
+        let size = (800, 1400).into();
+        let (spot, shift, moving) = insert_spot(&a, (1, 0), size, &[a], 16).unwrap();
+        assert_eq!(
+            (spot, shift, moving),
+            (rect(916, 0, 800, 1000), (0, 0).into(), vec![])
+        );
+        // Above: left edges flush, as wide as a.
+        let (spot, ..) = insert_spot(&a, (0, -1), size, &[a], 16).unwrap();
+        assert_eq!(spot, rect(0, -1416, 900, 1400));
+    }
+
+    #[test]
+    fn insert_spot_moves_the_windows_beyond() {
+        // a | b | c in a row, d below a and b: inserting right of a moves b and c, not d (it
+        // reaches back to a's side).
+        let a = rect(0, 0, 900, 1000);
+        let b = rect(916, 0, 900, 1000);
+        let c = rect(1832, 0, 900, 1000);
+        let d = rect(0, 1016, 1816, 500);
+        let size = (800, 1000).into();
+        let (spot, shift, moving) = insert_spot(&a, (1, 0), size, &[a, b, c, d], 16).unwrap();
+        assert_eq!(
+            (spot, shift, moving),
+            (rect(916, 0, 800, 1000), (816, 0).into(), vec![1, 2])
+        );
+        // Below a, d is in the way and moves down, also b and c do not (they are not below a).
+        let (spot, shift, moving) = insert_spot(&a, (0, 1), size, &[a, b, c, d], 16).unwrap();
+        assert_eq!(
+            (spot, shift, moving),
+            (rect(0, 1016, 900, 1000), (0, 1016).into(), vec![3])
+        );
+        // Left of b: a moves left, d stays (it only touches the new window's lower edge).
+        let (spot, shift, moving) = insert_spot(&b, (-1, 0), size, &[a, b, c, d], 16).unwrap();
+        assert_eq!(
+            (spot, shift, moving),
+            (rect(100, 0, 800, 1000), (-816, 0).into(), vec![0])
+        );
+        // A window under a that reaches over a's right side, less than a gap below: it stays in
+        // the way.
+        let e = rect(850, 1010, 500, 300);
+        assert_eq!(insert_spot(&a, (1, 0), size, &[a, e], 16), None);
     }
 
     #[test]

@@ -82,6 +82,35 @@ void main() {
 }
 "#;
 
+/// An arrow of the placement menu: a disc of `color` with a triangle of `fore` in it, pointing
+/// along `dir` (screen directions, y down).
+const ARROW_SHADER: &str = r#"
+precision highp float;
+varying vec2 v_coords;
+uniform vec2 size;
+uniform float alpha;
+#if defined(DEBUG_FLAGS)
+uniform float tint;
+#endif
+uniform vec4 color;
+uniform vec4 fore;
+uniform vec2 dir;
+
+void main() {
+    vec2 p = v_coords * size - size / 2.0;
+    float r = size.x / 2.0;
+    float disc = clamp(r - length(p) + 0.5, 0.0, 1.0);
+    // Along the arrow and across it; the triangle's tip and base (its middle near the center).
+    vec2 q = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x)));
+    float tip = 0.42 * r;
+    float base = -0.26 * r;
+    float slope = 0.62;
+    float side = (abs(q.y) - (tip - q.x) * slope) / sqrt(1.0 + slope * slope);
+    float inside = clamp(0.5 - max(base - q.x, side), 0.0, 1.0);
+    gl_FragColor = mix(color, fore, inside) * disc * alpha;
+}
+"#;
+
 /// Smithay's texture shader, but only inside the window's rectangle with rounded corners. The
 /// rectangle (`rect`: left, bottom, right, top) is in framebuffer pixels, as `gl_FragCoord`.
 const CLIP_SHADER: &str = r#"
@@ -126,8 +155,10 @@ void main() {
 pub struct Scene {
     grid: Grid,
     frame_shader: GlesPixelProgram,
-    /// One element per frame, with the uniforms it was last given (width, radius, color).
-    frames: Vec<(PixelShaderElement, [f32; 6])>,
+    arrow_shader: GlesPixelProgram,
+    /// One element per frame (or arrow), with the uniforms it was last given (whether it is an
+    /// arrow, then width, radius, color or direction, color, arrow color).
+    frames: Vec<(PixelShaderElement, [f32; 11])>,
     clip_shader: GlesTexProgram,
 }
 
@@ -141,6 +172,13 @@ impl Scene {
         let frame = FRAME_SHADER.replace("//_ROUNDED_BOX_", ROUNDED_BOX);
         let frame_shader = (renderer.compile_custom_pixel_shader(frame, &frame_uniforms))
             .expect("frame shader must compile");
+        let arrow_uniforms = [
+            UniformName::new("color", UniformType::_4f),
+            UniformName::new("fore", UniformType::_4f),
+            UniformName::new("dir", UniformType::_2f),
+        ];
+        let arrow_shader = (renderer.compile_custom_pixel_shader(ARROW_SHADER, &arrow_uniforms))
+            .expect("arrow shader must compile");
         let clip_uniforms = [
             UniformName::new("rect", UniformType::_4f),
             UniformName::new("radius", UniformType::_1f),
@@ -151,6 +189,7 @@ impl Scene {
         Self {
             grid: Grid::new(renderer),
             frame_shader,
+            arrow_shader,
             frames: Vec::new(),
             clip_shader,
         }
@@ -158,8 +197,21 @@ impl Scene {
 
     /// The element for frame number `i`; it only changes (and is redrawn) when the frame does.
     fn frame(&mut self, i: usize, outline: &Outline) -> PixelShaderElement {
-        if self.frames.len() <= i {
-            let shader = self.frame_shader.clone();
+        let Outline {
+            rect,
+            grow,
+            width,
+            radius,
+            color,
+            arrow,
+            ..
+        } = *outline;
+        let is_arrow = arrow.is_some() as u8 as f32;
+        if self.frames.get(i).is_none_or(|(_, u)| u[0] != is_arrow) {
+            let shader = match arrow {
+                Some(_) => self.arrow_shader.clone(),
+                None => self.frame_shader.clone(),
+            };
             let element = PixelShaderElement::new(
                 shader,
                 Rectangle::default(),
@@ -168,16 +220,12 @@ impl Scene {
                 Vec::new(),
                 Kind::Unspecified,
             );
-            self.frames.push((element, [-1.0; 6]));
+            let entry = (element, [-1.0; 11]);
+            match self.frames.get_mut(i) {
+                Some(old) => *old = entry,
+                None => self.frames.push(entry),
+            }
         }
-        let Outline {
-            rect,
-            grow,
-            width,
-            radius,
-            color,
-            ..
-        } = *outline;
         let o = grow + width;
         let area = Rectangle::new(
             rect.loc - Point::from((o, o)),
@@ -186,16 +234,27 @@ impl Scene {
         // Around rounded corners the frame's outer edge is rounded a bit more, so it keeps its width.
         let radius = if radius > 0.0 { radius + o as f64 } else { 0.0 };
         let [r, g, b, a] = color;
-        let now = [width as f32, radius as f32, r, g, b, a];
+        let (x, y, [fr, fg, fb, fa]) = match arrow {
+            Some(([x, y], fore)) => (x, y, fore),
+            None => (width as f32, radius as f32, [0.0; 4]),
+        };
+        let now = [is_arrow, x, y, r, g, b, a, fr, fg, fb, fa];
         let (element, uniforms) = &mut self.frames[i];
         element.resize(area, None);
         if *uniforms != now {
             *uniforms = now;
-            element.update_uniforms(vec![
-                Uniform::new("color", (r, g, b, a)),
-                Uniform::new("width", now[0]),
-                Uniform::new("radius", now[1]),
-            ]);
+            element.update_uniforms(match arrow {
+                Some(_) => vec![
+                    Uniform::new("color", (r, g, b, a)),
+                    Uniform::new("fore", (fr, fg, fb, fa)),
+                    Uniform::new("dir", (x, y)),
+                ],
+                None => vec![
+                    Uniform::new("color", (r, g, b, a)),
+                    Uniform::new("width", x),
+                    Uniform::new("radius", y),
+                ],
+            });
         }
         element.clone()
     }
@@ -412,6 +471,9 @@ pub struct Outline {
     pub color: [f32; 4],
     /// The frame lies right behind this window (above the windows behind it); else on top.
     pub window: Option<Window>,
+    /// Drawn as an arrow of the placement menu instead: a disc of `color` with a triangle of the
+    /// second color, pointing along the direction (screen x, y; y down).
+    pub arrow: Option<([f32; 2], [f32; 4])>,
 }
 
 /// Solid rectangles on the screen (frames, lit edges, the template menu). Their buffers are kept

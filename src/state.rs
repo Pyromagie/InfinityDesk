@@ -32,6 +32,7 @@ use crate::{
         window_list::{self, WindowList, WindowListData},
     },
     monitor::Monitors,
+    navigate::Dir,
     render::{OUTLINE_WIDTH, Outline},
     resize::{self, Edge, Follow},
     xwayland::XDisplay,
@@ -74,7 +75,7 @@ use smithay::{
             protocol::wl_surface::WlSurface,
         },
     },
-    utils::{Logical, Point, Rectangle},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::{
         alpha_modifier::AlphaModifierState,
         commit_timing::CommitTimingManagerState,
@@ -134,6 +135,11 @@ pub struct InfinityDesk {
     pub popups: PopupManager,
     /// Windows that have not committed a buffer yet and are therefore not placed yet.
     pub unplaced: Vec<Window>,
+    /// Of those, the drawn ones waiting for the placement menu, in order: the first one asks
+    /// on which side of the active window it goes (see `asks_placement`).
+    pub asking: Vec<Window>,
+    /// The side whose arrow is under the pointer in the placement menu.
+    pub ask_hover: Option<Dir>,
     /// Which windows belong to which cluster.
     pub clusters: Clusters<Window>,
     pub config: Config,
@@ -371,6 +377,8 @@ impl InfinityDesk {
             space: Space::default(),
             popups: PopupManager::default(),
             unplaced: Vec::new(),
+            asking: Vec::new(),
+            ask_hover: None,
             clusters: Clusters::default(),
             config,
             pulse: None,
@@ -704,29 +712,35 @@ impl InfinityDesk {
 
     /// Places a new window once its size is known (on its first buffer commit).
     pub fn place_if_pending(&mut self, surface: &WlSurface) {
-        let Some(idx) = self
-            .unplaced
-            .iter()
-            .position(|w| w.toplevel().unwrap().wl_surface() == surface)
+        let Some(window) = (self.unplaced.iter())
+            .find(|w| w.toplevel().unwrap().wl_surface() == surface)
+            .cloned()
         else {
             return;
         };
-        let size = self.unplaced[idx].geometry().size;
-        if size.w <= 0 || size.h <= 0 {
+        let Some(size) = new_size(&window).filter(|_| !self.asking.contains(&window)) else {
             return;
-        }
-        let window = self.unplaced.remove(idx);
-        // Placed with the size it was asked for: some apps draw their own size first (alacritty).
-        let asked = (window.toplevel().unwrap()).with_committed_state(|s| s.and_then(|s| s.size));
-        let size = asked.unwrap_or(size);
+        };
         // A free template slot was reserved for it when it was configured the first time,
-        // otherwise it docks next to the active window, or (with no room there) stands alone:
-        // dialogs and windows that should not dock (window rules) in the middle of the screen,
-        // other windows in its left half.
+        // otherwise it docks next to the active window (asking first on which side, if it asks),
+        // or (with no room there) stands alone: dialogs and windows that should not dock (window
+        // rules) in the middle of the screen, other windows in its left half.
         let rules = self.rules(window.toplevel().unwrap());
         let slot = self.resizing.get(&window).map(|r| r.rect);
+        if slot.is_none() && self.asks_placement(&window, &rules) {
+            self.asking.push(window);
+            return;
+        }
         let spot = (rules.dock).then(|| self.spot_next_to_active(&window, size));
-        let docked = match slot.or(spot.flatten()) {
+        self.open_window(window, size, slot.or(spot.flatten()));
+    }
+
+    /// Shows a new window of `size`: at `docked` (docking to the windows around it), else
+    /// standing alone (see `place_if_pending`).
+    pub fn open_window(&mut self, window: Window, size: Size<i32, Logical>, docked: Option<Rect>) {
+        self.unplaced.retain(|w| w != &window);
+        let rules = self.rules(window.toplevel().unwrap());
+        let docked = match docked {
             Some(rect) => {
                 self.space.map_element(window.clone(), rect.loc, false);
                 if rect.size != size {
@@ -846,12 +860,14 @@ impl InfinityDesk {
             radius: 0.0,
             color: QUIT_COLOR,
             window: None,
+            arrow: None,
         }))
         .into_iter()
         .collect();
         if self.monitor.fullscreen.is_some() {
             return outlines;
         }
+        outlines.extend(self.place_menu_outlines());
         let accent = self.config.accent;
         let radius = self.config.corner_radius as f64 * self.monitor.canvas.zoom();
         // Where a window is drawn (gliding ones on their way), on the screen.
@@ -868,6 +884,7 @@ impl InfinityDesk {
                 radius,
                 color,
                 window: Some(w.clone()),
+                arrow: None,
             })
         };
         // Marks are drawn over all windows: zoomed far out the gap is thinner than the frame, and a
@@ -890,6 +907,7 @@ impl InfinityDesk {
                 radius: 0.0,
                 color: accent,
                 window: None,
+                arrow: None,
             });
         }
         // The pulse grows outward around the held window(s) and fades once they are unlocked.
@@ -907,6 +925,7 @@ impl InfinityDesk {
                     radius,
                     color: accent.map(|c| c * (1.0 - t) as f32),
                     window: None,
+                    arrow: None,
                 }),
                 (None, Some(_)) => {} // Not unlocked yet.
                 _ => self.pulse = None,
@@ -1070,7 +1089,7 @@ impl InfinityDesk {
     }
 
     /// Converts a rectangle on the canvas into one on the screen.
-    fn screen_rect(&self, rect: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    pub fn screen_rect(&self, rect: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
         let loc = self.monitor.canvas.canvas_to_screen(rect.loc.to_f64());
         let size = rect.size.to_f64().upscale(self.monitor.canvas.zoom());
         Rectangle::new(loc, size).to_i32_round()
@@ -1225,4 +1244,12 @@ fn tell_shown(window: &Window, output: &Output, overlap: Option<Rect>) {
         }
         (None, None) => {}
     }
+}
+
+/// The size a new window is placed with once it has drawn something: the size it was asked for
+/// (some apps draw their own size first, like alacritty).
+pub fn new_size(window: &Window) -> Option<Size<i32, Logical>> {
+    let drawn = window.geometry().size;
+    let asked = (window.toplevel().unwrap()).with_committed_state(|s| s.and_then(|s| s.size));
+    (drawn.w > 0 && drawn.h > 0).then(|| asked.unwrap_or(drawn))
 }

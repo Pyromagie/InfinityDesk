@@ -126,6 +126,8 @@ const HALF: (i64, i64) = ((1920 - 3 * 16) / 2, 1080 - 2 * 16);
 /// Lua the tests use in `eval`: `find(app_id)` gives that window.
 const HELPERS: &str = r#"
 local desk = require("infinitydesk")
+-- New windows dock without asking where (the placement menu has tests of its own).
+desk.layout { ask_placement = false }
 function find(app_id)
   for _, w in ipairs(desk.windows()) do
     if w.app_id == app_id then return w end
@@ -425,6 +427,8 @@ struct Windows {
     fullscreen_first: bool,
     /// The next window opened is never drawn.
     unshown_next: bool,
+    /// The next window opened has a fixed size (min = max), like a splash screen.
+    fixed_next: bool,
     /// Like an editor: the text that came from the input method.
     typed: Vec<String>,
     input_methods: Option<ZwpInputMethodManagerV2>,
@@ -521,6 +525,10 @@ impl Client {
         }
         if std::mem::take(&mut w.fullscreen_first) {
             toplevel.set_fullscreen(None);
+        }
+        if std::mem::take(&mut w.fixed_next) {
+            toplevel.set_min_size(400, 300);
+            toplevel.set_max_size(400, 300);
         }
         // Like kitty: it can do without a titlebar of its own.
         let decorations = w.decorations.as_ref().unwrap();
@@ -1810,6 +1818,146 @@ fn windows_are_laid_out_beside_a_bar() {
     assert_eq!(on_screen(), [16, 56]);
     desk.eval("desk.run(desk.align)");
     assert_eq!(on_screen(), [16, 56]);
+}
+
+/// Keys W, A, S, D and Escape (linux/input-event-codes.h).
+const KEY_W: u32 = 17;
+const KEY_A: u32 = 30;
+const KEY_S: u32 = 31;
+const KEY_D: u32 = 32;
+const KEY_ESC: u32 = 1;
+
+const ASKING: &str = "desk.animation { duration_ms = 0 } desk.layout { ask_placement = true }";
+
+#[test]
+fn a_new_window_asks_on_which_side_it_goes() {
+    let desk = Desk::start(ASKING);
+    let mut client = Client::connect(&desk);
+    // The first one has nothing to go next to.
+    client.open("one", "One");
+    let one = desk.rect("one");
+    // The second waits unseen until a side is chosen: A puts it left of one, as high as it.
+    client.open("two", "Two");
+    assert_eq!(desk.eval("return find('two') == nil"), ["true"]);
+    press(&desk, KEY_A);
+    client.sync();
+    let two = desk.rect("two");
+    assert_eq!(two, [one[0] - 16 - two[2], one[1], two[2], one[3]]);
+    assert_eq!(desk.eval("return desk.focused().app_id"), [r#""two""#]);
+    // Escape: where it would go without asking (right of the active window, two, but one is
+    // there: below two).
+    client.open("three", "Three");
+    press(&desk, KEY_ESC);
+    client.sync();
+    let three = desk.rect("three");
+    assert_eq!([three[0], three[1]], [two[0], two[1] + two[3] + 16]);
+    // W above three, where two is: everything above three moves up (two and one beside it).
+    client.open("four", "Four");
+    press(&desk, KEY_W);
+    client.sync();
+    let four = desk.rect("four");
+    assert_eq!([four[0], four[1] + four[3] + 16], [three[0], three[1]]);
+    assert_eq!(desk.rect("two")[1], four[1] - 16 - two[3]);
+    assert_eq!(desk.rect("one")[1], four[1] - 16 - two[3]);
+    // All docked together.
+    let cluster = "return find('one').cluster == find('four').cluster";
+    assert_eq!(desk.eval(cluster), ["true"]);
+}
+
+#[test]
+fn a_chosen_side_pushes_the_windows_beyond_it_on() {
+    let desk = Desk::start(ASKING);
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    press(&desk, KEY_D);
+    client.sync();
+    let (one, two) = (desk.rect("one"), desk.rect("two"));
+    assert_eq!(two[0], one[0] + one[2] + 16);
+    // Right of one again: two moves on by the new window and a gap.
+    desk.eval("desk.window_focus(find('one').id)");
+    client.open("three", "Three");
+    press(&desk, KEY_D);
+    client.sync();
+    let three = desk.rect("three");
+    assert_eq!(three[0], one[0] + one[2] + 16);
+    assert_eq!(desk.rect("two")[0], two[0] + three[2] + 16);
+    // S below one: free, nothing moves.
+    client.open("four", "Four");
+    press(&desk, KEY_S);
+    client.sync();
+    assert_eq!(desk.rect("four")[1], one[1] + one[3] + 16);
+    assert_eq!(desk.rect("three")[0], one[0] + one[2] + 16);
+}
+
+#[test]
+fn windows_with_a_fixed_size_and_dialogs_do_not_ask() {
+    let desk = Desk::start(ASKING);
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    // Like Steam's splash screen while it loads.
+    client.windows.fixed_next = true;
+    client.open("splash", "Splash");
+    assert_eq!(desk.eval("return find('splash') ~= nil"), ["true"]);
+    client.open_with("dialog", "Dialog", Some(0));
+    assert_eq!(desk.eval("return find('dialog') ~= nil"), ["true"]);
+    // Keys go on as usual: nothing waits.
+    desk.eval("desk.window_focus(find('one').id)");
+    press(&desk, KEY_A);
+    assert_eq!(desk.eval("return desk.focused().app_id"), [r#""one""#]);
+}
+
+#[test]
+fn a_click_on_an_arrow_chooses_that_side() {
+    let desk = Desk::start(ASKING);
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    let one = desk.rect("one");
+    client.open("two", "Two");
+    // To the screen's top left corner, then onto the arrow at the middle of one's left side (kept
+    // 12 px plus half its size from the screen's edge): left of one, not right as without asking.
+    let view =
+        desk.numbers("local v = desk.outputs()[1].view return math.floor(v.x), math.floor(v.y)");
+    let (x, y) = ((one[0] - view[0]).max(44), one[1] + one[3] / 2 - view[1]);
+    desk.input(&format!(
+        "move -10000 -10000; move {x} {y}; button left down; button left up"
+    ));
+    client.sync();
+    let two = desk.rect("two");
+    assert_eq!(two[0] + two[2] + 16, one[0]);
+    // A click away from the arrows: where it would go without asking (right of two is one, so
+    // below two).
+    client.open("three", "Three");
+    desk.input("move -10000 -10000; move 300 200; button left down; button left up");
+    client.sync();
+    assert_eq!(desk.rect("three")[..2], [two[0], two[1] + two[3] + 16]);
+}
+
+#[test]
+fn a_window_that_asks_goes_on_if_the_one_beside_it_closes() {
+    let desk = Desk::start(&format!(
+        "{ASKING} desk.bind('A', function() pressed = true end)"
+    ));
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    client.open("three", "Three");
+    // Both wait; one closes: nothing left to go next to, two takes its usual place and three asks
+    // beside it.
+    client.close(0);
+    assert_eq!(
+        desk.eval("return find('two') ~= nil, find('three') == nil"),
+        ["true", "true"]
+    );
+    press(&desk, KEY_A);
+    client.sync();
+    let (two, three) = (desk.rect("two"), desk.rect("three"));
+    assert_eq!(three[0] + three[2] + 16, two[0]);
+    // A window that asks and closes takes the menu along: the keys work as before.
+    client.open("four", "Four");
+    client.close(3);
+    press(&desk, KEY_A);
+    assert_eq!(desk.eval("return pressed == true"), ["true"]);
 }
 
 #[test]

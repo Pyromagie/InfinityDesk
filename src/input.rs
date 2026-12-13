@@ -22,6 +22,7 @@ use crate::{
     config::{Action, Key},
     grabs::DragGrab,
     layout,
+    navigate::Dir,
     resize::Edge,
 };
 
@@ -54,6 +55,9 @@ enum KeyAction {
     Template(Option<usize>),
     /// In the template menu: other keys do nothing.
     Nothing,
+    /// In the placement menu: a side of the active window, or `None` for the place the window
+    /// would get without the menu.
+    Place(Option<Dir>),
     /// Ctrl+Alt+F1..F12: switch to another console (standalone).
     SwitchVt(i32),
     /// After Mod+Shift+E: Enter quits (`true`), other keys stay (`false`).
@@ -294,6 +298,25 @@ impl InfinityDesk {
                     let enter = sym == Keysym::Return || sym == Keysym::KP_Enter;
                     return FilterResult::Intercept(KeyAction::Quit(enter));
                 }
+                // While a new window asks where it goes, the placement menu takes all keys:
+                // W A S D or the arrow keys choose a side, Escape the place without the menu.
+                if !state.asking.is_empty() {
+                    state.suppressed_keys.push(key);
+                    let is = |keys: [Keysym; 3]| raw.is_some_and(|r| keys.contains(&r));
+                    let dir = [
+                        ([Keysym::w, Keysym::W, Keysym::Up], Dir::Up),
+                        ([Keysym::a, Keysym::A, Keysym::Left], Dir::Left),
+                        ([Keysym::s, Keysym::S, Keysym::Down], Dir::Down),
+                        ([Keysym::d, Keysym::D, Keysym::Right], Dir::Right),
+                    ]
+                    .into_iter()
+                    .find_map(|(keys, dir)| is(keys).then_some(dir));
+                    return FilterResult::Intercept(match dir {
+                        Some(dir) => KeyAction::Place(Some(dir)),
+                        None if sym == Keysym::Escape => KeyAction::Place(None),
+                        None => KeyAction::Nothing,
+                    });
+                }
                 let result = match (state.monitor.layout_menu.is_some(), bound) {
                     // The template menu takes all keys while it is open; its own shortcut
                     // closes it again.
@@ -334,6 +357,7 @@ impl InfinityDesk {
             Some(KeyAction::Bind(action)) => self.run(action),
             Some(KeyAction::Template(Some(t))) => self.choose_template(t, None),
             Some(KeyAction::Template(None)) => self.monitor.layout_menu = None,
+            Some(KeyAction::Place(dir)) => self.choose_place(dir),
             Some(KeyAction::SwitchVt(vt)) => {
                 if let Some(udev) = &mut self.udev {
                     udev.switch_vt(vt);
@@ -392,6 +416,14 @@ impl InfinityDesk {
         }
         // While the screen is locked, the lock just gets the click.
         let locked = self.lock.is_some();
+        // The placement menu: a click on an arrow chooses that side, elsewhere the place without
+        // the menu.
+        if !self.asking.is_empty() && button_state == ButtonState::Pressed && !locked {
+            let on_screen = self.monitor.canvas.canvas_to_screen(location);
+            self.choose_place(self.arrow_at(on_screen));
+            self.pointer_moved(self.monitor.canvas.screen_to_canvas(on_screen), time);
+            return true;
+        }
         // The template menu: a click on a slot chooses it, a click outside closes the menu.
         // Only presses are taken, so a drag still running gets its release.
         if self.monitor.layout_menu.is_some() && button_state == ButtonState::Pressed && !locked {
@@ -726,12 +758,16 @@ impl InfinityDesk {
         if let Some(menu) = &mut self.monitor.layout_menu {
             menu.hover = layout::menu_hit(size, screen);
         }
+        if !self.asking.is_empty() {
+            self.ask_hover = self.arrow_at(screen);
+        }
 
         // Show which edges a click would grab (a running drag keeps its own).
         if !pointer.is_grabbed() {
             let mods = self.seat.get_keyboard().unwrap().modifier_state();
             let on_layer = (self.layer_surface_under(pos, self.upper_layers())).is_some();
             let free = self.monitor.layout_menu.is_none()
+                && self.asking.is_empty()
                 && self.monitor.fullscreen.is_none()
                 && self.lock.is_none();
             let hint = match !self.config.mod_key().held(&mods) && !on_layer && free {

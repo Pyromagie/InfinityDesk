@@ -5,13 +5,18 @@ use smithay::{
     desktop::Window,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     utils::{IsAlive, Logical, Point, Size},
+    wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
 };
 
 use crate::{
     InfinityDesk,
-    cluster::{Rect, TOUCH_TOLERANCE, dock_spot, touching},
+    cluster::{Rect, TOUCH_TOLERANCE, dock_spot, insert_spot, touching},
+    config::Rules,
+    handlers::asked_fullscreen,
     layout,
-    state::Resizing,
+    navigate::Dir,
+    render::{OUTLINE_WIDTH, Outline},
+    state::{Resizing, new_size},
 };
 
 const MENU_COLOR: [f32; 4] = [0.15, 0.15, 0.18, 1.0];
@@ -20,6 +25,18 @@ const SLOT_COLOR: [f32; 4] = [0.33, 0.33, 0.39, 1.0];
 const HALF_HALF: usize = 1;
 /// Templates with fewer slots than the cluster has windows cannot be chosen.
 const SLOT_DISABLED_COLOR: [f32; 4] = [0.2, 0.2, 0.23, 1.0];
+/// The arrows of the placement menu: their size and distance from the screen edge (screen pixels),
+/// a dark disc with a light arrow (premultiplied).
+const ARROW: i32 = 64;
+const ARROW_MARGIN: i32 = 12;
+const ARROW_BACK: [f32; 4] = [0.08, 0.08, 0.1, 0.9];
+const ARROW_FORE: [f32; 4] = [0.95, 0.95, 0.97, 1.0];
+/// How much of the accent color fills the spot a new window would get.
+const PREVIEW_ALPHA: f32 = 0.25;
+
+/// Where the placement menu puts a new window, and the windows that move for it (with their
+/// place now) and how far.
+type InsertPlan = (Rect, Point<i32, Logical>, Vec<(Window, Rect)>);
 
 /// A fullscreen window and what to restore when it leaves fullscreen.
 pub struct Fullscreen {
@@ -191,24 +208,7 @@ impl InfinityDesk {
         for (w, &s) in windows.iter().zip(&slot_of) {
             self.resize_to(w, slots[s], None);
         }
-        // Other clusters in the way move aside. Dialogs float and stay.
-        let others: Vec<_> = (self.all_clusters().into_iter())
-            .filter(|(geos, _)| !geos.iter().any(|(w, _)| windows.contains(w)))
-            .filter(|(geos, _)| {
-                geos.iter()
-                    .any(|(w, _)| w.toplevel().unwrap().parent().is_none())
-            })
-            .collect();
-        let boxes: Vec<Rect> = others.iter().map(|(_, bbox)| *bbox).collect();
-        let shifts = layout::push_aside(area, &boxes, gap);
-        for ((geos, bbox), shift) in others.into_iter().zip(shifts) {
-            // Never off the canvas.
-            let to = self
-                .monitor
-                .canvas
-                .clamp_window_loc(bbox.loc + shift, bbox.size);
-            self.shift_windows(geos, to - bbox.loc);
-        }
+        self.push_others_aside(&windows, area);
         self.free_slots = Some(FreeSlots {
             anchor: window.clone(),
             anchor_loc: slots[slot_of[active]].loc,
@@ -219,6 +219,177 @@ impl InfinityDesk {
         });
         self.glide_view(|c| c.focus_on(area));
         self.focus_window(window);
+    }
+
+    /// Clusters other than the one of `own` that are in the way of `area` move aside (see
+    /// `layout::push_aside`). Dialogs float and stay.
+    fn push_others_aside(&mut self, own: &[Window], area: Rect) {
+        let others: Vec<_> = (self.all_clusters().into_iter())
+            .filter(|(geos, _)| !geos.iter().any(|(w, _)| own.contains(w)))
+            .filter(|(geos, _)| {
+                geos.iter()
+                    .any(|(w, _)| w.toplevel().unwrap().parent().is_none())
+            })
+            .collect();
+        let boxes: Vec<Rect> = others.iter().map(|(_, bbox)| *bbox).collect();
+        let shifts = layout::push_aside(area, &boxes, self.config.gaps);
+        for ((geos, bbox), shift) in others.into_iter().zip(shifts) {
+            // Never off the canvas.
+            let to = self
+                .monitor
+                .canvas
+                .clamp_window_loc(bbox.loc + shift, bbox.size);
+            self.shift_windows(geos, to - bbox.loc);
+        }
+    }
+
+    /// Does a new window ask on which side of the active window it goes (the placement menu)?
+    /// Main windows that would dock next to the active window on this monitor do, unless they
+    /// have a fixed size (splash screens, like Steam's while it loads) or open fullscreen.
+    pub fn asks_placement(&self, window: &Window, rules: &Rules) -> bool {
+        let active = self.active.as_ref().and_then(|a| self.placed_rect(a));
+        self.config.ask_placement
+            && rules.dock
+            && !rules.open_fullscreen
+            && window.toplevel().unwrap().parent().is_none()
+            && !asked_fullscreen(window)
+            && !fixed_size(window)
+            && self.fullscreen_window().is_none()
+            && active.is_some_and(|r| self.monitor_showing(r) == self.monitor.current())
+    }
+
+    /// The choice in the placement menu for the window that asks: on side `dir` of the active
+    /// window (the windows of its cluster beyond that side move on, other clusters aside), or
+    /// (`None`, or no room there) where it would go without the menu. The next one asks then.
+    pub fn choose_place(&mut self, dir: Option<Dir>) {
+        if self.asking.is_empty() {
+            return;
+        }
+        let window = self.asking.remove(0);
+        self.ask_hover = None;
+        let Some(size) = new_size(&window) else {
+            return;
+        };
+        let plan = dir.and_then(|dir| self.insert_plan(dir, size));
+        let Some((spot, shift, moving)) = plan else {
+            let spot = self.spot_next_to_active(&window, size);
+            return self.open_window(window, size, spot);
+        };
+        let area = (moving.iter())
+            .map(|(_, r)| Rect::new(r.loc + shift, r.size))
+            .fold(spot, |a, b| a.merge(b));
+        self.shift_windows(moving, shift);
+        self.open_window(window.clone(), size, Some(spot));
+        // After docking, so clusters pushed next to it do not dock to it.
+        self.push_others_aside(&self.clusters.members(&window), area);
+    }
+
+    /// Where the placement menu puts a new window of `size` on side `dir` of the active window,
+    /// and which windows of its cluster move how far for it (see `cluster::insert_spot`). All
+    /// within the canvas.
+    fn insert_plan(&self, dir: Dir, size: Size<i32, Logical>) -> Option<InsertPlan> {
+        let active = self.active.as_ref()?;
+        let (windows, rects) = self.cluster_rects(active);
+        let step = match dir {
+            Dir::Left => (-1, 0),
+            Dir::Right => (1, 0),
+            Dir::Up => (0, -1),
+            Dir::Down => (0, 1),
+        };
+        let a = self.placed_rect(active)?;
+        let (spot, shift, moving) = insert_spot(&a, step, size, &rects, self.config.gaps)?;
+        let moving: Vec<_> = (moving.into_iter())
+            .map(|i| (windows[i].clone(), rects[i]))
+            .collect();
+        let canvas = Rect::from_size(self.monitor.canvas.size());
+        let inside = canvas.contains_rect(spot)
+            && (moving.iter()).all(|(_, r)| canvas.contains_rect(Rect::new(r.loc + shift, r.size)));
+        inside.then_some((spot, shift, moving))
+    }
+
+    /// The arrows of the placement menu on the screen, while a window asks: in the middle of
+    /// each side of the active window (kept on the screen).
+    pub fn place_arrows(&self) -> Vec<(Dir, Rect)> {
+        let active = self.active.as_ref().filter(|_| !self.asking.is_empty());
+        let Some(geo) = active.and_then(|a| self.placed_rect(a)) else {
+            return Vec::new();
+        };
+        let r = self.screen_rect(geo);
+        let screen = self.monitor.canvas.screen_size();
+        let half = ARROW / 2;
+        let keep = |v: i32, max: i32| v.clamp(half + ARROW_MARGIN, max - half - ARROW_MARGIN);
+        let (cx, cy) = (r.loc.x + r.size.w / 2, r.loc.y + r.size.h / 2);
+        let arrow = |dir, (x, y): (i32, i32)| {
+            let loc = (keep(x, screen.w) - half, keep(y, screen.h) - half);
+            (dir, Rect::new(loc.into(), (ARROW, ARROW).into()))
+        };
+        vec![
+            arrow(Dir::Left, (r.loc.x, cy)),
+            arrow(Dir::Right, (r.loc.x + r.size.w, cy)),
+            arrow(Dir::Up, (cx, r.loc.y)),
+            arrow(Dir::Down, (cx, r.loc.y + r.size.h)),
+        ]
+    }
+
+    /// The arrow of the placement menu at a point on the screen.
+    pub fn arrow_at(&self, on_screen: Point<f64, Logical>) -> Option<Dir> {
+        let half = ARROW as f64 / 2.0;
+        (self.place_arrows().into_iter())
+            .find(|(_, r)| {
+                let middle = r.loc.to_f64() + Point::from((half, half));
+                let d = on_screen - middle;
+                d.x * d.x + d.y * d.y <= half * half
+            })
+            .map(|(dir, _)| dir)
+    }
+
+    /// What the placement menu draws (front to back): the arrows, where the new window would go
+    /// for the arrow under the pointer, a frame around the active window.
+    pub fn place_menu_outlines(&self) -> Vec<Outline> {
+        let arrows = self.place_arrows();
+        let (Some(active), false) = (self.active.as_ref(), arrows.is_empty()) else {
+            return Vec::new();
+        };
+        let accent = self.config.accent;
+        let radius = self.config.corner_radius as f64 * self.monitor.canvas.zoom();
+        let outline = |rect: Rect, width: i32, color| Outline {
+            rect,
+            grow: -width,
+            width,
+            radius,
+            color,
+            window: None,
+            arrow: None,
+        };
+        let mut outlines: Vec<Outline> = (arrows.into_iter())
+            .map(|(dir, rect)| {
+                let hover = self.ask_hover == Some(dir);
+                let (x, y) = match dir {
+                    Dir::Left => (-1.0, 0.0),
+                    Dir::Right => (1.0, 0.0),
+                    Dir::Up => (0.0, -1.0),
+                    Dir::Down => (0.0, 1.0),
+                };
+                Outline {
+                    radius: 0.0,
+                    color: if hover { accent } else { ARROW_BACK },
+                    arrow: Some(([x, y], if hover { ARROW_BACK } else { ARROW_FORE })),
+                    ..outline(rect, ARROW, accent)
+                }
+            })
+            .collect();
+        let size = self.asking.first().and_then(new_size);
+        let preview = (self.ask_hover.zip(size)).and_then(|(d, s)| self.insert_plan(d, s));
+        if let Some((spot, ..)) = preview {
+            let rect = self.screen_rect(spot);
+            let fill = accent.map(|c| c * PREVIEW_ALPHA);
+            outlines.push(outline(rect, OUTLINE_WIDTH, accent));
+            outlines.push(outline(rect, rect.size.w.max(rect.size.h), fill));
+        }
+        if let Some(geo) = self.placed_rect(active) {
+            outlines.push(outline(self.screen_rect(geo), OUTLINE_WIDTH, accent));
+        }
+        outlines
     }
 
     /// A free template slot for a new window: the first one that is on the screen. Slots that
@@ -361,4 +532,14 @@ impl InfinityDesk {
         bars.push((layout::menu_panel(screen), MENU_COLOR));
         bars
     }
+}
+
+/// A window that cannot change its size (min and max size the same), like a splash screen.
+fn fixed_size(window: &Window) -> bool {
+    let surface = window.toplevel().unwrap().wl_surface();
+    with_states(surface, |states| {
+        let mut cached = states.cached_state.get::<SurfaceCachedState>();
+        let s = cached.current();
+        s.min_size.w > 0 && s.min_size.h > 0 && s.min_size == s.max_size
+    })
 }

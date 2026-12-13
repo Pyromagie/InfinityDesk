@@ -10,7 +10,8 @@
 //!              mod_key = "Super", mod_key_nested = "Alt" }
 //! desk.canvas { width = 60000, height = 36000, grid = { spacing = 100, over_wallpaper = "moving" },
 //!               zoom_speed = 1.0, wheel_pan = 60 }
-//! desk.layout { gaps = 16, titlebars = false, border = 3, corner_radius = 0 }
+//! desk.layout { gaps = 16, titlebars = false, border = 3, corner_radius = 0,
+//!               ask_placement = true }
 //! desk.snapping { threshold = 15, hold_ms = 300, view = true }
 //! desk.animation { duration_ms = 250 }
 //! desk.colors { background = "#1a1a1f", grid = "#474752", accent = "#59a6ff",
@@ -93,6 +94,8 @@ pub struct Config {
     pub border: i32,
     /// How round the corners of windows are, in canvas pixels (0: square).
     pub corner_radius: i32,
+    /// A new window asks on which side of the active window it goes (the placement menu).
+    pub ask_placement: bool,
     /// Edges closer than this (in screen pixels) snap together.
     pub snap_threshold: f64,
     /// How long a window is held still before it can be pulled out of its cluster.
@@ -379,6 +382,7 @@ impl Default for Config {
             titlebars: false,
             border: 3,
             corner_radius: 0,
+            ask_placement: true,
             snap_threshold: 15.0,
             hold_time: Duration::from_millis(300),
             animation: Duration::from_millis(250),
@@ -1145,13 +1149,21 @@ fn layout(config: &mut Config, t: &Table) -> mlua::Result<()> {
     check_keys(
         t,
         "layout",
-        &["gaps", "titlebars", "border", "corner_radius"],
+        &[
+            "gaps",
+            "titlebars",
+            "border",
+            "corner_radius",
+            "ask_placement",
+        ],
     )?;
     config.gaps = get_in(t, "layout", "gaps", 0..=200)?.unwrap_or(config.gaps);
     config.border = get_in(t, "layout", "border", 0..=50)?.unwrap_or(config.border);
     let radius = get_in(t, "layout", "corner_radius", 0..=500)?;
     config.corner_radius = radius.unwrap_or(config.corner_radius);
     config.titlebars = get::<bool>(t, "layout", "titlebars")?.unwrap_or(config.titlebars);
+    let ask = get::<bool>(t, "layout", "ask_placement")?;
+    config.ask_placement = ask.unwrap_or(config.ask_placement);
     Ok(())
 }
 
@@ -1443,7 +1455,8 @@ mod tests {
                          mod_key = "ctrl", mod_key_nested = "Super" }
             desk.canvas { width = 30000, height = 15000, grid = { spacing = 200, over_wallpaper = "never" },
                           zoom_speed = 2.5, wheel_pan = 120 }
-            desk.layout { gaps = 8, titlebars = true, border = 0, corner_radius = 12 }
+            desk.layout { gaps = 8, titlebars = true, border = 0, corner_radius = 12,
+                          ask_placement = false }
             desk.snapping { threshold = 20, hold_ms = 500, view = false }
             desk.animation { duration_ms = 0 }
             desk.colors { background = "#000000", accent = "#ff8000", border = "#ffffff" }
@@ -1485,6 +1498,7 @@ mod tests {
         assert_eq!(config.gaps, 8);
         assert!(config.titlebars);
         assert_eq!((config.border, config.corner_radius), (0, 12));
+        assert!(!config.ask_placement);
         assert_eq!(config.border_color, [1.0; 4]);
         assert_eq!(config.snap_threshold, 20.0);
         assert_eq!(config.hold_time, Duration::from_millis(500));

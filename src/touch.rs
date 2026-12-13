@@ -25,6 +25,10 @@ impl InfinityDesk {
         let on_screen = self.finger(&event);
         let pos = self.monitor.canvas.screen_to_canvas(on_screen);
         if self.lock.is_none() {
+            if !self.asking.is_empty() {
+                self.choose_place(self.arrow_at(on_screen));
+                return;
+            }
             if self.monitor.layout_menu.is_some() {
                 self.menu_click(on_screen);
                 return;
