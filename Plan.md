@@ -116,6 +116,7 @@ Ersetzt die freien Fenstergrößen aus Punkt 5 (`match_size`, freies Resize, Aus
 - 💡 Ebenen von hinten nach vorne: **Hintergrund** (fest am Bildschirm) → **Canvas** (Raster + Fenster, bewegt sich beim Pan) → ggf. Leisten obendrauf.
 - ✅ `layer-shell`-Protokoll ist eingebaut (für fuzzel). Damit sollten auch swaybg/swww (Wallpaper) und Waybar (Leiste) funktionieren.
 - ✅ Hintergrund ist **fest** (Pyro, 17.11.2026). Das macht ein Wallpaper-Programm wie `awww` oder `swaybg` über layer-shell; InfinityDesk muss dafür nichts zeichnen. (awww brauchte das Protokoll `wp_viewporter`, ist eingebaut.) Parallax verworfen.
+- ✅ Rasterpunkte über einem Hintergrundbild (Pyro, 13.12.2026): Die Punkte störten das Bild. Bedeckt eine Fläche der Hintergrund-Ebene den ganzen Bildschirm, zeigen sie sich nur, während sich die Ansicht bewegt (Pyros Idee; sonst sähe man auf leerer Fläche nicht, dass man schwenkt, weil das Bild stehen bleibt): einblenden, nach dem Anhalten 0,5 s stehen lassen, ausblenden (Dauer wie `desk.animation`). Jeder Monitor für sich, erkannt am Vergleich der Ansicht von Bild zu Bild (fängt Ziehen, Rad, Tasten, Gleiten und Übersicht gleichermaßen). `desk.canvas { grid = { over_wallpaper = "moving" | "always" | "never" } }`. Ohne Hintergrundbild immer sichtbar wie bisher. Im unsichtbaren KWin mit DMS-Hintergrund geprüft (`.devtools/dms_grid.sh`, `griddiff.py`).
 
 ## 6c. Veröffentlichung & Konfiguration
 
