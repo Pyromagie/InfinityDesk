@@ -10,7 +10,7 @@ use smithay::{
             render_elements,
             solid::{SolidColorBuffer, SolidColorRenderElement},
             surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
-            utils::RescaleRenderElement,
+            utils::{CropRenderElement, RescaleRenderElement},
         },
         gles::{
             GlesError, GlesFrame, GlesPixelProgram, GlesRenderer, GlesTexProgram, Uniform,
@@ -44,10 +44,19 @@ render_elements! {
     pub DeskElement<=GlesRenderer>;
     Surface = WaylandSurfaceRenderElement<GlesRenderer>,
     Zoomed = Zoomed,
-    Rounded = Rounded,
+    Window = CropRenderElement<WindowElement>,
     Shader = PixelShaderElement,
     Solid = SolidColorRenderElement,
     Cursor = MemoryRenderBufferRenderElement<GlesRenderer>,
+}
+
+render_elements! {
+    /// What a window is drawn from: its surfaces (with rounded corners) and its frame. They are cut
+    /// to the part of the screen that bars leave free (see `desk_elements`).
+    pub WindowElement<=GlesRenderer>;
+    Zoomed = Zoomed,
+    Rounded = Rounded,
+    Shader = PixelShaderElement,
 }
 
 /// Distance of a point `p` (from the center) outside a box with rounded corners (negative inside).
@@ -570,18 +579,27 @@ pub fn desk_elements(
     let upper = layer_elements(renderer, output, upper_layers);
     let mut elements: Vec<DeskElement> = upper.into_iter().map(DeskElement::Surface).collect();
     let mut frames: Vec<_> = (outlines.iter().enumerate())
-        .map(|(i, o)| (o.window.as_ref(), DeskElement::Shader(scene.frame(i, o))))
+        .map(|(i, o)| (o.window.as_ref(), scene.frame(i, o)))
         .collect();
     let mut frames_of = |window: Option<&Window>| {
         let (theirs, rest) = frames.drain(..).partition(|(w, _)| *w == window);
         frames = rest;
         theirs.into_iter().map(|(_, e)| e).collect::<Vec<_>>()
     };
-    elements.extend(frames_of(None));
+    elements.extend(frames_of(None).into_iter().map(DeskElement::Shader));
     // Windows front to back, gliding ones on their way (`offsets`). Only those inside the
     // viewport are rendered (culling), then shrunk by the zoom.
     let viewport = canvas.viewport().to_i32_round();
     let scale = output.current_scale().fractional_scale();
+    // Windows are cut where bars keep the screen free (there only the bar and the wallpaper show),
+    // except while one covers the screen. Their popups (menus) are not, so they stay usable.
+    let free = match fullscreen {
+        Some(_) => Rectangle::from_size(canvas.screen_size()),
+        None => canvas.area(),
+    };
+    let free = free.to_physical_precise_round(scale);
+    let cut =
+        |e: WindowElement| CropRenderElement::from_element(e, scale, free).map(DeskElement::Window);
     let zoom = canvas.zoom();
     // A window just off the screen still shows its frame (screen pixels wide).
     let border = (config.border as f64 / zoom).ceil() as i32;
@@ -626,18 +644,24 @@ pub fn desk_elements(
             .min(rect.size.w / 2.0)
             .min(rect.size.h / 2.0);
         if radius > 0.0 && fullscreen != Some(w) {
-            elements.extend(surfaces.into_iter().map(|e| {
-                DeskElement::Rounded(Rounded {
+            elements.extend(surfaces.into_iter().filter_map(|e| {
+                cut(WindowElement::Rounded(Rounded {
                     inner: zoomed(e),
                     shader: scene.clip_shader.clone(),
                     rect,
                     radius,
-                })
+                }))
             }));
         } else {
-            elements.extend(surfaces.into_iter().map(|e| DeskElement::Zoomed(zoomed(e))));
+            elements.extend(
+                (surfaces.into_iter()).filter_map(|e| cut(WindowElement::Zoomed(zoomed(e)))),
+            );
         }
-        elements.extend(frames_of(Some(w)));
+        elements.extend(
+            frames_of(Some(w))
+                .into_iter()
+                .filter_map(|e| cut(WindowElement::Shader(e))),
+        );
     }
     if grid_alpha > 0.0 {
         let color = config.grid_color.map(|c| c * grid_alpha); // premultiplied
