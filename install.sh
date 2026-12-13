@@ -32,7 +32,8 @@ fi
 
 # 2. Build
 echo "Building InfinityDesk..."
-cargo build --release
+# --locked: exactly the library versions in Cargo.lock, the ones the release was tested with.
+cargo build --release --locked
 
 # 3. Install, unless the installed version is already the same
 installed() { cmp -s "$1" "$2"; }

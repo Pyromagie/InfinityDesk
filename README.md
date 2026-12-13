@@ -85,6 +85,20 @@ git pull
 
 Then log out and in again.
 
+### Going back to an earlier version
+
+Every release has a tag (`v0.1.0`, `v0.1.1`, ...; the list: `git tag`). To install one:
+
+```sh
+cd InfinityDesk
+git checkout v0.1.0
+./install.sh
+```
+
+Then log out and in again. To return to the newest version: `git checkout main`, then
+[Update](#update). Settings that only a newer version knows are config errors in an older one:
+it says so and uses the defaults until you remove them from `init.lua`.
+
 ### Uninstall
 
 ```sh
