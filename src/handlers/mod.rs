@@ -348,7 +348,11 @@ impl XdgActivationHandler for InfinityDesk {
         data: XdgActivationTokenData,
         surface: WlSurface,
     ) {
-        let Some(window) = self.window_for_surface(&surface) else {
+        // Not shown yet (it may be asking where it goes, see `asks_placement`): it gets the focus
+        // once it is placed anyway. Focused now, it would be the active window without a place.
+        let Some(window) =
+            (self.window_for_surface(&surface)).filter(|w| !self.unplaced.contains(w))
+        else {
             return;
         };
         let may = data.user_data.get::<MayFocus>().is_some();

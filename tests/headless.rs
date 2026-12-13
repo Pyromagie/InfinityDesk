@@ -3743,6 +3743,28 @@ fn the_program_with_the_keyboard_can_hand_on_the_focus() {
 }
 
 #[test]
+fn a_window_that_asks_where_it_goes_cannot_be_brought_forward_meanwhile() {
+    let desk = Desk::start(ASKING);
+    let mut browser = Client::connect(&desk);
+    browser.open("browser", "Browser");
+    let first = desk.rect("browser");
+    // Like Firefox after Mod+W: a new window, which it asks to focus at once (it has the keyboard).
+    browser.open("browser-2", "Browser 2");
+    let token = browser.token(true);
+    browser.activate(1, token);
+    // It still waits for the choice, next to the same window: A puts it left of the first.
+    assert_eq!(desk.eval("return find('browser-2') == nil"), ["true"]);
+    press(&desk, KEY_A);
+    browser.sync();
+    let second = desk.rect("browser-2");
+    assert_eq!(second[0] + second[2] + 16, first[0]);
+    assert_eq!(
+        desk.eval("return desk.focused().app_id"),
+        [r#""browser-2""#]
+    );
+}
+
+#[test]
 fn a_program_can_have_all_keys_until_mod_escape() {
     let desk = Desk::start("");
     let mut vm = Client::connect(&desk);
