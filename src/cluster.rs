@@ -229,9 +229,10 @@ pub fn dock_spot(
 
 /// Where a new window of `size` goes on the side `dir` (a unit step, e.g. (1, 0) = right) of the
 /// active window `a`, chosen in the placement menu: `gap` beside it and as long as that side (as
-/// wide as its own size the other way). If a window of the cluster lies there, the windows of the
-/// cluster beyond that side move on by the new window and a gap (the indices of `cluster` that
-/// move, and how far). `None` if a window that stays would still be in the way.
+/// wide as its own size the other way). If a window of the cluster lies there, the windows beyond
+/// that side in its row (column) move on by the new window and a gap, and those beyond that they
+/// would come too close to (the indices of `cluster` that move, and how far). Other rows stay.
+/// `None` if a window that stays would still be in the way.
 pub fn insert_spot(
     a: &Rect,
     dir: (i32, i32),
@@ -265,11 +266,42 @@ pub fn insert_spot(
             _ => b <= at,
         }
     };
-    let moving: Vec<usize> = (0..cluster.len())
-        .filter(|&i| beyond(&cluster[i]))
-        .collect();
-    let staying_in_way = (0..cluster.len()).any(|i| !moving.contains(&i) && in_way(&cluster[i]));
     let shift = Point::from((dir.0 * (size.0 + gap), dir.1 * (size.1 + gap)));
+    // In the row (column) of the new window: across the way it goes, closer than a gap to it.
+    let in_row = |r: &Rect| {
+        let (l, rr, t, b) = edges(r);
+        let (rl, rrr, rt, rb) = edges(&room);
+        match dir {
+            (_, 0) => t < rb && b > rt,
+            _ => l < rrr && rl < rr,
+        }
+    };
+    let mut moving: Vec<usize> = (0..cluster.len())
+        .filter(|&i| beyond(&cluster[i]) && in_row(&cluster[i]))
+        .collect();
+    // Moved on, a window may come closer than a gap to one beyond in another row: that one goes
+    // along (and so on).
+    let near = |a: &Rect, b: &Rect| {
+        let grown = Rect::new(
+            a.loc - Point::from((gap, gap)),
+            a.size + Size::from((2 * gap, 2 * gap)),
+        );
+        grown.overlaps(*b)
+    };
+    while let Some(i) = (0..cluster.len()).find(|&i| {
+        !moving.contains(&i)
+            && beyond(&cluster[i])
+            && (moving.iter()).any(|&m| {
+                near(
+                    &Rect::new(cluster[m].loc + shift, cluster[m].size),
+                    &cluster[i],
+                )
+            })
+    }) {
+        moving.push(i);
+    }
+    moving.sort();
+    let staying_in_way = (0..cluster.len()).any(|i| !moving.contains(&i) && in_way(&cluster[i]));
     (!staying_in_way).then_some((spot, shift, moving))
 }
 
@@ -299,6 +331,29 @@ mod tests {
         // Above: left edges flush, as wide as a.
         let (spot, ..) = insert_spot(&a, (0, -1), size, &[a], 16).unwrap();
         assert_eq!(spot, rect(0, -1416, 900, 1400));
+    }
+
+    #[test]
+    fn insert_spot_moves_only_the_row_of_the_new_window() {
+        // a b over c d: right of a, only b moves on; d stays (under the new window then).
+        let a = rect(0, 0, 900, 1000);
+        let b = rect(916, 0, 900, 1000);
+        let c = rect(0, 1016, 900, 1000);
+        let d = rect(916, 1016, 900, 1000);
+        let size = (800, 1000).into();
+        let (spot, shift, moving) = insert_spot(&a, (1, 0), size, &[a, b, c, d], 16).unwrap();
+        assert_eq!(
+            (spot, shift, moving),
+            (rect(916, 0, 800, 1000), (816, 0).into(), vec![1])
+        );
+        // Below a, only c moves down.
+        let (_, _, moving) = insert_spot(&a, (0, 1), size, &[a, b, c, d], 16).unwrap();
+        assert_eq!(moving, vec![2]);
+        // b reaches down over both rows: moved on, it would cover e, which goes along.
+        let b = rect(916, 0, 900, 2016);
+        let e = rect(1832, 1016, 900, 1000);
+        let (_, _, moving) = insert_spot(&a, (1, 0), size, &[a, b, c, e], 16).unwrap();
+        assert_eq!(moving, vec![1, 3]);
     }
 
     #[test]

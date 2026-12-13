@@ -310,7 +310,7 @@ Keyboard shortcuts and the mouse controls marked with * can be changed in the co
 |                                 | back, the view follows; release to choose)         |
 | Where a new window goes         | W A S D or the arrow keys (or click an arrow):     |
 |                                 | that side of the active window; windows of its     |
-|                                 | cluster there move on. Esc: as without asking      |
+|                                 | row (column) there move on. Esc: as without asking |
 | Open a terminal (kitty)         | Mod + Enter or Mod + T                             |
 | App launcher (fuzzel)           | Mod + Space                                        |
 | Close the focused window        | Mod + Q                                            |

@@ -1851,14 +1851,14 @@ fn a_new_window_asks_on_which_side_it_goes() {
     client.sync();
     let three = desk.rect("three");
     assert_eq!([three[0], three[1]], [two[0], two[1] + two[3] + 16]);
-    // W above three, where two is: everything above three moves up (two and one beside it).
+    // W above three, where two is: two (the column of three) moves up, one beside it stays.
     client.open("four", "Four");
     press(&desk, KEY_W);
     client.sync();
     let four = desk.rect("four");
     assert_eq!([four[0], four[1] + four[3] + 16], [three[0], three[1]]);
     assert_eq!(desk.rect("two")[1], four[1] - 16 - two[3]);
-    assert_eq!(desk.rect("one")[1], four[1] - 16 - two[3]);
+    assert_eq!(desk.rect("one"), one);
     // All docked together.
     let cluster = "return find('one').cluster == find('four').cluster";
     assert_eq!(desk.eval(cluster), ["true"]);
