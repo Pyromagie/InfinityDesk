@@ -489,8 +489,8 @@ pub fn lock_elements(
 }
 
 /// The elements of a frame behind the bars, front to back: the upper layers, frames without a
-/// window, windows (each with its frames), grid, bottom layers. The `fullscreen` window keeps
-/// square corners.
+/// window, windows (each with its frames), grid (`grid_alpha` of it shows), bottom layers. The
+/// `fullscreen` window keeps square corners.
 #[allow(clippy::too_many_arguments)]
 pub fn desk_elements(
     renderer: &mut GlesRenderer,
@@ -503,6 +503,7 @@ pub fn desk_elements(
     offsets: &[(Window, Point<i32, Logical>)],
     outlines: &[Outline],
     fullscreen: Option<&Window>,
+    grid_alpha: f32,
 ) -> Vec<DeskElement> {
     let upper = layer_elements(renderer, output, upper_layers);
     let mut elements: Vec<DeskElement> = upper.into_iter().map(DeskElement::Surface).collect();
@@ -576,8 +577,11 @@ pub fn desk_elements(
         }
         elements.extend(frames_of(Some(w)));
     }
-    let grid = (scene.grid).element(canvas, config.grid_spacing, config.grid_color);
-    elements.extend(grid.map(DeskElement::Shader));
+    if grid_alpha > 0.0 {
+        let color = config.grid_color.map(|c| c * grid_alpha); // premultiplied
+        let grid = (scene.grid).element(canvas, config.grid_spacing, color);
+        elements.extend(grid.map(DeskElement::Shader));
+    }
     let lower = layer_elements(renderer, output, &[Layer::Bottom, Layer::Background]);
     elements.extend(lower.into_iter().map(DeskElement::Surface));
     elements

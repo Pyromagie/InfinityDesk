@@ -3,7 +3,7 @@
 use std::{
     collections::HashMap,
     ops::{Deref, DerefMut},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use smithay::{
@@ -13,12 +13,13 @@ use smithay::{
     output::Output,
     reexports::calloop::timer::{TimeoutAction, Timer},
     reexports::wayland_server::{backend::GlobalId, protocol::wl_surface::WlSurface},
-    utils::{Logical, Point, Size},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::RegionAttributes,
         compositor::{TraversalAction, with_surface_tree_downward},
         fractional_scale::with_fractional_scale,
         session_lock::LockSurface,
+        shell::wlr_layer::Layer,
     },
 };
 
@@ -27,6 +28,7 @@ use crate::{
     arrange::{Fullscreen, LayoutMenu},
     canvas::{Canvas, View},
     cluster::Rect,
+    config::GridOverWallpaper,
     grabs::DragGrab,
     handlers::Hold,
     navigate::Overview,
@@ -40,6 +42,10 @@ pub const FALLBACK_FRAME: Duration =
     Duration::from_nanos(1_000_000_000_000 / FALLBACK_REFRESH as u64);
 /// How long a disconnected monitor stays known to programs that may still ask for it.
 const GLOBAL_GRACE: Duration = Duration::from_secs(10);
+/// Over a wallpaper, the grid stays this long after the view stopped moving, then fades out.
+const GRID_HOLD: Duration = Duration::from_millis(500);
+/// The longest step of a fade: after an idle time without frames, it starts from the beginning.
+const GRID_MAX_STEP: Duration = Duration::from_millis(33);
 
 pub struct Monitor {
     /// `None`: no monitor is connected, this one only keeps the view until there is one.
@@ -54,8 +60,65 @@ pub struct Monitor {
     pub layout_menu: Option<LayoutMenu>,
     /// What is shown while the screen is locked.
     pub lock_surface: Option<LockSurface>,
+    pub grid: GridFade,
     /// How programs find it.
     global: Option<GlobalId>,
+}
+
+/// Whether a wallpaper (a surface on the background layer) covers the whole screen of `output`.
+pub fn has_wallpaper(output: &Output, canvas: &Canvas) -> bool {
+    let map = layer_map_for_output(output);
+    let screen = Rectangle::from_size(canvas.screen_size());
+    (map.layers_on(Layer::Background)).any(|l| {
+        map.layer_geometry(l)
+            .is_some_and(|g| g.contains_rect(screen))
+    })
+}
+
+/// How much of the grid shows (0 to 1). Over a wallpaper it can show only while the view moves
+/// (`GridOverWallpaper`), fading in and out.
+#[derive(Default)]
+pub struct GridFade {
+    pub alpha: f32,
+    target: f32,
+    /// The view at the last step, to notice it moving.
+    view: Option<View>,
+    /// Shown until then (the view moved).
+    until: Option<Instant>,
+    last_step: Option<Instant>,
+}
+
+impl GridFade {
+    /// Moves on to this frame. `fade`: how long fading in or out takes.
+    pub fn step(&mut self, view: View, wallpaper: bool, mode: GridOverWallpaper, fade: Duration) {
+        let now = Instant::now();
+        let hides = wallpaper && mode == GridOverWallpaper::Moving;
+        if self.view.replace(view).is_some_and(|v| v != view) && hides {
+            self.until = Some(now + GRID_HOLD);
+        }
+        let moving = self.until.is_some_and(|until| now < until);
+        self.target = match mode {
+            _ if !wallpaper => 1.0,
+            GridOverWallpaper::Always => 1.0,
+            GridOverWallpaper::Never => 0.0,
+            GridOverWallpaper::Moving => moving as u8 as f32,
+        };
+        let step = match self.last_step.replace(now) {
+            // The first frame shows it as it should be.
+            None => 1.0,
+            _ if fade.is_zero() => 1.0,
+            Some(last) => (now - last).min(GRID_MAX_STEP).as_secs_f32() / fade.as_secs_f32(),
+        };
+        self.alpha = match self.target > self.alpha {
+            true => (self.alpha + step).min(self.target),
+            false => (self.alpha - step).max(self.target),
+        };
+    }
+
+    /// Still fading, or shown for a while yet: frames must keep coming.
+    pub fn busy(&self) -> bool {
+        self.alpha != self.target || self.until.is_some_and(|until| Instant::now() < until)
+    }
 }
 
 impl Monitor {
@@ -67,6 +130,7 @@ impl Monitor {
             overview: None,
             layout_menu: None,
             lock_surface: None,
+            grid: GridFade::default(),
             global: None,
         }
     }
@@ -447,6 +511,7 @@ fn set_scale(surface: &WlSurface, output: &Output) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use GridOverWallpaper::*;
 
     #[test]
     fn the_pointer_crosses_where_monitors_touch() {
@@ -471,5 +536,39 @@ mod tests {
             across(&same, 1, (5.0, 5.0).into()),
             Some((1, (5.0, 5.0).into()))
         );
+    }
+
+    /// Without fading (`Duration::ZERO`), the grid's alpha after each view in turn.
+    fn alphas(views: &[f64], wallpaper: bool, mode: GridOverWallpaper) -> Vec<f32> {
+        let mut grid = GridFade::default();
+        let alpha = |x: f64, grid: &mut GridFade| {
+            grid.step(((x, 0.0).into(), 1.0), wallpaper, mode, Duration::ZERO);
+            grid.alpha
+        };
+        views.iter().map(|&x| alpha(x, &mut grid)).collect()
+    }
+
+    #[test]
+    fn grid_shows_over_a_wallpaper_only_while_the_view_moves() {
+        assert_eq!(
+            alphas(&[0.0, 0.0, 10.0, 10.0], true, Moving),
+            [0.0, 0.0, 1.0, 1.0]
+        );
+        assert_eq!(alphas(&[0.0, 10.0], true, Never), [0.0, 0.0]);
+        assert_eq!(alphas(&[0.0, 0.0], true, Always), [1.0, 1.0]);
+        assert_eq!(alphas(&[0.0, 0.0], false, Moving), [1.0, 1.0]);
+    }
+
+    #[test]
+    fn grid_fades_out_after_the_view_stopped() {
+        let mut grid = GridFade::default();
+        let view = |x: f64| ((x, 0.0).into(), 1.0);
+        grid.step(view(0.0), true, Moving, Duration::ZERO);
+        grid.step(view(10.0), true, Moving, Duration::ZERO);
+        assert!(grid.busy());
+        grid.until = Some(Instant::now()); // as if GRID_HOLD were over
+        grid.step(view(10.0), true, Moving, Duration::ZERO);
+        assert_eq!(grid.alpha, 0.0);
+        assert!(!grid.busy());
     }
 }

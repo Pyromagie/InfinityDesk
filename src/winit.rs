@@ -159,6 +159,7 @@ pub fn init_winit(
                                 &offsets,
                                 &outlines,
                                 state.fullscreen_window(),
+                                state.monitor.grid.alpha,
                             ));
                         }
                         damage_tracker

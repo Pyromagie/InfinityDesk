@@ -370,7 +370,10 @@ desk.input {
 }
 
 desk.canvas {
-  width = 60000, height = 36000, grid = { spacing = 100 },
+  width = 60000, height = 36000,
+  -- over_wallpaper: when the dots show over a wallpaper that covers the screen: "moving" (only
+  -- while the view moves, fading in and out), "always" or "never". Without one they always show.
+  grid = { spacing = 100, over_wallpaper = "moving" },
   zoom_speed = 1.0, -- scrolling to zoom: 1 is about 14 % per mouse wheel notch
   wheel_pan = 60,   -- screen pixels a mouse wheel notch moves the view on empty space
 }

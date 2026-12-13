@@ -876,6 +876,7 @@ impl InfinityDesk {
                 &offsets,
                 &outlines,
                 self.monitor.fullscreen.as_ref().map(|f| &f.window),
+                self.monitor.grid.alpha,
             ));
         }
         let rendered = screen.compositor.render_frame(

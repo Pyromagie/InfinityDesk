@@ -13,6 +13,7 @@ use crate::{
     InfinityDesk,
     canvas::Canvas,
     cluster::{Rect, TOUCH_TOLERANCE},
+    monitor::has_wallpaper,
     resize::{self, Edge},
 };
 
@@ -372,7 +373,11 @@ impl InfinityDesk {
         !self.window_glides.is_empty()
             || self.resize_glide.is_some()
             || self.pulse.is_some()
-            || self.monitor.list.iter().any(|m| m.canvas.gliding())
+            || self
+                .monitor
+                .list
+                .iter()
+                .any(|m| m.canvas.gliding() || m.grid.busy())
     }
 
     pub fn step_animations(&mut self) {
@@ -381,9 +386,12 @@ impl InfinityDesk {
             .retain(|_, (_, start)| start.elapsed() < duration);
         self.step_resize_glide();
         let mut current_moved = false;
-        for i in 0..self.monitor.list.len() {
-            let moved = self.monitor.list[i].canvas.step();
-            current_moved |= moved && i == self.monitor.current();
+        let (mode, current) = (self.config.grid_over_wallpaper, self.monitor.current());
+        for (i, m) in self.monitor.list.iter_mut().enumerate() {
+            let moved = m.canvas.step();
+            current_moved |= moved && i == current;
+            let wallpaper = (m.output.as_ref()).is_some_and(|o| has_wallpaper(o, &m.canvas));
+            m.grid.step(m.canvas.view(), wallpaper, mode, duration);
         }
         // Something moved under the still pointer (the view, a window opening, closing or
         // moving): the program now under it gets it and sets its pointer image.

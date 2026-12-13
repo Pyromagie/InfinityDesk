@@ -8,7 +8,7 @@
 //!              mouse = { natural_scroll = false, left_handed = false,
 //!                        accel_speed = 0.0, accel_profile = "adaptive" },
 //!              mod_key = "Super", mod_key_nested = "Alt" }
-//! desk.canvas { width = 60000, height = 36000, grid = { spacing = 100 },
+//! desk.canvas { width = 60000, height = 36000, grid = { spacing = 100, over_wallpaper = "moving" },
 //!               zoom_speed = 1.0, wheel_pan = 60 }
 //! desk.layout { gaps = 16, titlebars = false, border = 3, corner_radius = 0 }
 //! desk.snapping { threshold = 15, hold_ms = 300, view = true }
@@ -77,6 +77,8 @@ pub struct Config {
     pub canvas_size: (i32, i32),
     /// Distance between the grid dots on the canvas.
     pub grid_spacing: f64,
+    /// When the grid shows over a wallpaper that covers the screen.
+    pub grid_over_wallpaper: GridOverWallpaper,
     /// How fast scrolling zooms (1: a mouse wheel notch about 14 %).
     pub zoom_speed: f64,
     /// How far a mouse wheel notch moves the view on empty canvas, in screen pixels.
@@ -369,6 +371,7 @@ impl Default for Config {
             mod_key_nested: Modifier::Alt,
             canvas_size: (60_000, 36_000),
             grid_spacing: 100.0,
+            grid_over_wallpaper: GridOverWallpaper::Moving,
             zoom_speed: 1.0,
             wheel_pan: 60.0,
             snap_view: true,
@@ -1106,10 +1109,21 @@ fn canvas(config: &mut Config, t: &Table) -> mlua::Result<()> {
     *w = get_in(t, "canvas", "width", 1_000..=100_000)?.unwrap_or(*w);
     *h = get_in(t, "canvas", "height", 1_000..=100_000)?.unwrap_or(*h);
     if let Some(grid) = get::<Table>(t, "canvas", "grid")? {
-        check_keys(&grid, "canvas.grid", &["spacing"])?;
+        check_keys(&grid, "canvas.grid", &["spacing", "over_wallpaper"])?;
         if let Some(v) = get_in(&grid, "canvas.grid", "spacing", 10..=10_000)? {
             config.grid_spacing = v as f64;
         }
+        config.grid_over_wallpaper =
+            match get::<String>(&grid, "canvas.grid", "over_wallpaper")?.as_deref() {
+                None => config.grid_over_wallpaper,
+                Some("moving") => GridOverWallpaper::Moving,
+                Some("always") => GridOverWallpaper::Always,
+                Some("never") => GridOverWallpaper::Never,
+                Some(_) => {
+                    let message = r#"expected "moving", "always" or "never""#;
+                    return Err(setting_error("canvas.grid", "over_wallpaper", message));
+                }
+            };
     }
     if let Some(v) = get::<f64>(t, "canvas", "zoom_speed")? {
         if !(0.1..=10.0).contains(&v) {
@@ -1374,6 +1388,16 @@ fn set_env(config: &mut Config, name: String, value: String) {
     config.env.push((name, value));
 }
 
+/// When the grid shows over a wallpaper (a background surface covering the screen); without
+/// one it always shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GridOverWallpaper {
+    /// Only while the view moves, so the wallpaper stays clean but panning is still visible.
+    Moving,
+    Always,
+    Never,
+}
+
 fn setting_error(section: &str, key: &str, message: &str) -> mlua::Error {
     mlua::Error::runtime(format!("{section}.{key}: {message}"))
 }
@@ -1417,7 +1441,7 @@ mod tests {
             desk.input { touchpad = { tap = false, accel_speed = -0.5, accel_profile = "flat" },
                          mouse = { left_handed = true, accel_speed = 0.45, accel_profile = "flat" },
                          mod_key = "ctrl", mod_key_nested = "Super" }
-            desk.canvas { width = 30000, height = 15000, grid = { spacing = 200 },
+            desk.canvas { width = 30000, height = 15000, grid = { spacing = 200, over_wallpaper = "never" },
                           zoom_speed = 2.5, wheel_pan = 120 }
             desk.layout { gaps = 8, titlebars = true, border = 0, corner_radius = 12 }
             desk.snapping { threshold = 20, hold_ms = 500, view = false }
@@ -1451,6 +1475,7 @@ mod tests {
         assert!(tp.natural_scroll && tp.dwt);
         assert_eq!(config.canvas_size, (30_000, 15_000));
         assert_eq!(config.grid_spacing, 200.0);
+        assert_eq!(config.grid_over_wallpaper, GridOverWallpaper::Never);
         assert_eq!(
             (config.mod_key, config.mod_key_nested),
             (Modifier::Ctrl, Modifier::Super)
