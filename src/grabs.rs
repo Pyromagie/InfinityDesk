@@ -256,7 +256,7 @@ impl InfinityDesk {
                 toplevel.send_pending_configure();
                 self.place_resized(window, false);
             } else if f.contains(&Follow::Shift) {
-                self.space.map_element(window.clone(), rect.loc, false);
+                self.space.relocate_element(window, rect.loc);
             }
         }
     }

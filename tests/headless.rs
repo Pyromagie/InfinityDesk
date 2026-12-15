@@ -2380,6 +2380,32 @@ fn with_a_scale_of_two_windows_get_half_the_size() {
 }
 
 #[test]
+fn windows_stay_below_others_when_their_size_or_place_changes() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    desk.eval("desk.window_focus(find('one').id)");
+    let order = || {
+        desk.eval(
+            "local o = {} for _, w in ipairs(desk.windows()) do o[#o + 1] = w.app_id end \
+             return table.concat(o, ' ')",
+        )
+    };
+    let before = order();
+    // "two" moves aside, then both swap (new places and sizes).
+    for action in [
+        "desk.resize('right')",
+        "desk.resize('left')",
+        "desk.swap('right')",
+    ] {
+        desk.eval(&format!("desk.run({action})"));
+        client.sync();
+        assert_eq!(order(), before, "{action}");
+    }
+}
+
+#[test]
 fn programs_leave_out_their_titlebar_unless_the_config_lets_them_draw_it() {
     let desk = Desk::start("");
     let mut client = Client::connect(&desk);

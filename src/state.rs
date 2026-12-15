@@ -961,7 +961,8 @@ impl InfinityDesk {
         }
         match glide {
             true => self.glide_window(window, (x, y).into()),
-            false => self.space.map_element(window.clone(), (x, y), false),
+            // (Unlike `map_element`, it stays below the windows above it.)
+            false => self.space.relocate_element(window, (x, y)),
         }
     }
 
@@ -984,7 +985,7 @@ impl InfinityDesk {
             let from = old.to_f64() + self.window_offset(window) - loc.to_f64();
             (self.window_glides).insert(window.clone(), (from, Instant::now()));
         }
-        self.space.map_element(window.clone(), loc, false);
+        self.space.relocate_element(window, loc);
     }
 
     /// How far a gliding window is still shown away from its place (slowing down towards it).
