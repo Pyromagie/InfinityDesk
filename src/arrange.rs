@@ -12,10 +12,13 @@ use crate::{
     InfinityDesk,
     cluster::{Rect, TOUCH_TOLERANCE, dock_spot, insert_spot, touching},
     config::Rules,
+    grabs::MIN_WINDOW_SIZE,
     handlers::asked_fullscreen,
     layout,
+    monitor::Monitor,
     navigate::Dir,
     render::{OUTLINE_WIDTH, Outline},
+    resize,
     state::{Resizing, new_size},
 };
 
@@ -129,6 +132,125 @@ impl InfinityDesk {
             self.resize_to(&window, rect, Some(false));
             self.emit("window.fullscreen", &[&window], Some(false));
         }
+    }
+
+    /// The size of monitor `i` changes, or the part of it bars leave free (`area`). The windows
+    /// there follow: half stays half and full stays full, and what was in the top-left corner
+    /// stays there. Clusters that cannot (dialogs, undocked windows, one that would get too
+    /// small) keep their sizes, only their middle moves along.
+    pub fn change_screen(&mut self, i: usize, size: Size<i32, Logical>, area: Rect) {
+        self.finish_resize_glide();
+        let clusters: Vec<Vec<Window>> = (self.all_clusters().into_iter())
+            .filter(|(_, bbox)| self.monitor_showing(*bbox) == i)
+            .map(|(geos, _)| geos.into_iter().map(|(w, _)| w).collect())
+            .collect();
+        let opening = match i == self.monitor.current() {
+            true => self.unplaced.clone(),
+            false => Vec::new(),
+        };
+        self.on_monitor(i, |state| {
+            let monitor: &mut Monitor = &mut state.monitor;
+            let from = monitor.canvas.area();
+            // Behind a fullscreen window, the view it goes back to counts.
+            let corner = match &mut monitor.fullscreen {
+                Some(f) => {
+                    let corner = monitor.canvas.visible_in(f.view).loc;
+                    f.view.0 = corner - area.loc.to_f64().downscale(f.view.1);
+                    corner
+                }
+                None => monitor.canvas.target_visible().loc,
+            };
+            monitor.canvas.set_screen(size, area);
+            // Not if there is no room for windows (no size yet, or bars that take everything).
+            let gap = state.config.gaps;
+            let room = |s: Size<i32, Logical>| {
+                resize::window_len(s.w.min(s.h), gap, false) >= MIN_WINDOW_SIZE
+            };
+            if from.size != area.size && room(from.size) && room(area.size) {
+                // Windows in the corner of the screen lie one gap from it.
+                let fixed = corner + Point::from((gap, gap)).to_f64();
+                for windows in clusters {
+                    state.fit_cluster(windows, fixed, from.size, area.size);
+                }
+                for window in opening {
+                    state.fit_opening(&window, fixed, from.size, area.size);
+                }
+            }
+            state.fit_fullscreen();
+        });
+    }
+
+    /// Gives a cluster the sizes of a screen of size `to` instead of `from`, with the distances
+    /// around `fixed` in proportion (see `change_screen`).
+    fn fit_cluster(
+        &mut self,
+        windows: Vec<Window>,
+        fixed: Point<f64, Logical>,
+        from: Size<i32, Logical>,
+        to: Size<i32, Logical>,
+    ) {
+        let gap = self.config.gaps;
+        let (windows, old): (Vec<Window>, Vec<Rect>) = (windows.into_iter())
+            .filter_map(|w| Some((w.clone(), self.placed_rect(&w)?)))
+            .unzip();
+        let bbox = |rects: &[Rect]| rects.iter().copied().reduce(|a, b| a.merge(b));
+        let mut new = resize::to_screen(&old, fixed, from, to, gap);
+        let (Some(old_box), Some(new_box)) = (bbox(&old), bbox(&new)) else {
+            return;
+        };
+        if (windows.iter().zip(&new)).all(|(w, r)| self.takes_size(w, r.size)) {
+            // Free slots of its template as well.
+            if let Some(free) = (self.free_slots.as_mut()).filter(|f| windows.contains(&f.anchor)) {
+                let anchor = free.anchor_loc.to_f64();
+                free.slots = resize::to_screen(&free.slots, anchor, from, to, gap);
+            }
+        } else {
+            let middle = |r: Rect| r.loc + r.size.downscale(2).to_point();
+            let shift = middle(new_box) - middle(old_box);
+            new = (old.iter().map(|r| Rect::new(r.loc + shift, r.size))).collect();
+        }
+        // Never off the canvas.
+        let Some(new_box) = bbox(&new) else {
+            return;
+        };
+        let inside = (self.monitor.canvas).clamp_window_loc(new_box.loc, new_box.size);
+        for ((window, old), mut rect) in windows.into_iter().zip(old).zip(new) {
+            rect.loc += inside - new_box.loc;
+            match &mut self.monitor.fullscreen {
+                Some(f) if f.window == window => f.rect = rect,
+                _ if rect.size != old.size => self.resize_to(&window, rect, None),
+                _ => {
+                    let geo = self.space.element_geometry(&window);
+                    let geos = geo.map(|geo| (window, geo)).into_iter().collect();
+                    self.shift_windows(geos, rect.loc - old.loc);
+                }
+            }
+        }
+    }
+
+    /// The same for a window that is not shown yet but was already asked for a size.
+    fn fit_opening(
+        &mut self,
+        window: &Window,
+        fixed: Point<f64, Logical>,
+        from: Size<i32, Logical>,
+        to: Size<i32, Logical>,
+    ) {
+        let toplevel = window.toplevel().unwrap();
+        let Some(size) = toplevel.with_pending_state(|s| s.size) else {
+            return;
+        };
+        let slot = self.resizing.get_mut(window);
+        let old = Rect::new(
+            slot.as_ref().map_or(fixed.to_i32_round(), |s| s.rect.loc),
+            size,
+        );
+        let new = resize::to_screen(&[old], fixed, from, to, self.config.gaps)[0];
+        if let Some(slot) = slot {
+            slot.rect = new;
+        }
+        toplevel.with_pending_state(|s| s.size = Some(new.size));
+        toplevel.send_pending_configure();
     }
 
     /// Asks a window for a new size and puts it at `rect` (see `place_resized`).

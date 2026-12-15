@@ -157,9 +157,10 @@ pub fn toggle(
         .or_else(|| flips().find_map(|flip| resize(flip, together, together)))
 }
 
-/// `rects` (windows in the sizes of a screen of size `from`) in those of a screen of size `to`:
-/// half stays half and full stays full, and what touches (`gap` apart) still does. Distances
-/// are kept in proportion around `fixed`.
+/// `rects` (a cluster in the sizes of a screen of size `from`) in those of a screen of size
+/// `to`: half stays half and full stays full, and what touches (`gap` apart) still does. The
+/// cluster's distance from `fixed` is kept in proportion. Edges close to the grid of half
+/// screens land exactly on it, so small errors do not add up when the size changes often.
 pub fn to_screen(
     rects: &[Rect],
     fixed: Point<f64, Logical>,
@@ -167,17 +168,29 @@ pub fn to_screen(
     to: Size<i32, Logical>,
     gap: i32,
 ) -> Vec<Rect> {
-    // A window and the gap after it take a half (or the whole) of the screen without one gap.
-    let factor = [(from.w, to.w), (from.h, to.h)].map(|(f, t)| (t - gap) as f64 / (f - gap) as f64);
-    let at = |v: i32, fixed: f64, axis: usize| {
-        (fixed + (v as f64 - fixed) * factor[axis]).round() as i32
+    let Some(bbox) = rects.iter().copied().reduce(|a, b| a.merge(b)) else {
+        return Vec::new();
     };
+    // A window and the gap after it take a half (or the whole) of the screen without one gap.
+    let half = |screen: i32| (screen - gap) as f64 / 2.0;
+    let axis = |fixed: f64, corner: i32, from: i32, to: i32| {
+        let factor = half(to) / half(from);
+        let new_corner = fixed + (corner as f64 - fixed) * factor;
+        move |v: i32| {
+            let way = (v - corner) as f64;
+            let grid = (way / half(from)).round();
+            let close = (way - grid * half(from)).abs() <= from as f64 / 20.0;
+            let way = if close { grid * half(to) } else { way * factor };
+            new_corner.round() as i32 + way.round() as i32
+        }
+    };
+    let x = axis(fixed.x, bbox.loc.x, from.w, to.w);
+    let y = axis(fixed.y, bbox.loc.y, from.h, to.h);
     (rects.iter())
         .map(|r| {
-            let loc = Point::from((at(r.loc.x, fixed.x, 0), at(r.loc.y, fixed.y, 1)));
             let end = r.loc + r.size.to_point() + Point::from((gap, gap));
-            let end = Point::from((at(end.x, fixed.x, 0) - gap, at(end.y, fixed.y, 1) - gap));
-            Rect::from_extremities(loc, end)
+            let end = Point::from((x(end.x) - gap, y(end.y) - gap));
+            Rect::from_extremities((x(r.loc.x), y(r.loc.y)), end)
         })
         .collect()
 }
@@ -812,6 +825,22 @@ mod tests {
         let new = to_screen(&rects, (700.0, 333.0).into(), from, to, 16);
         assert!(touching(&new[0], &new[1], 16) && touching(&new[0], &new[2], 16));
         assert_eq!(new[0].size, half.size);
+    }
+
+    #[test]
+    fn many_small_changes_of_the_screen_do_not_add_up() {
+        let rects = [rect(16, 16, 936, 1048), rect(968, 16, 936, 1048)];
+        let mut now = rects.to_vec();
+        let mut from = Size::from((1920, 1080));
+        // A window being resized by hand, pixel by pixel, there and back.
+        for w in (1200..1920).rev().chain(1201..=1920) {
+            let to = Size::from((w, w * 9 / 16));
+            now = to_screen(&now, (16.0, 16.0).into(), from, to, 16);
+            from = to;
+            assert!((now[0].size.w - window_len(w, 16, false)).abs() <= 1);
+            assert!(touching(&now[0], &now[1], 16));
+        }
+        assert_eq!(now, rects);
     }
 
     #[test]

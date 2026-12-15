@@ -84,7 +84,7 @@ impl Canvas {
         self.visible_in(self.view())
     }
 
-    fn visible_in(&self, (loc, zoom): View) -> Rectangle<f64, Logical> {
+    pub fn visible_in(&self, (loc, zoom): View) -> Rectangle<f64, Logical> {
         let area = self.area.to_f64();
         Rectangle::new(loc + area.loc.downscale(zoom), area.size.downscale(zoom))
     }
@@ -160,26 +160,22 @@ impl Canvas {
         vp.loc + Point::from((vp.size.w / 2.0, vp.size.h / 2.0))
     }
 
-    /// The screen was resized; the viewport keeps its center. No bar reserves anything yet.
+    /// The screen was resized. No bar reserves anything yet.
     pub fn set_screen_size(&mut self, size: Size<i32, Logical>) {
         self.set_screen(size, Rectangle::from_size(size));
     }
 
-    /// The same, with the part of the new screen that bars leave free.
+    /// The screen was resized, or a bar came, went or changed its size: `area` is the part of
+    /// the screen that bars leave free. What was at its top-left corner stays there.
     pub fn set_screen(&mut self, size: Size<i32, Logical>, area: Rectangle<i32, Logical>) {
-        let center = self.viewport_center();
-        self.screen = size;
-        self.area = area;
-        self.zoom = self.zoom.clamp(self.min_zoom(), 1.0);
-        self.center_viewport_on(center);
-    }
-
-    /// A bar came, went or changed its size: what was at the top-left corner of the free part
-    /// stays there.
-    pub fn set_area(&mut self, area: Rectangle<i32, Logical>) {
         // A glide arrives first, so it does not stop halfway.
         self.put(self.target());
-        let corner = self.visible().loc;
+        let mut corner = self.visible().loc;
+        if self.screen.is_empty() {
+            // The first size: the view was only a point so far, its middle.
+            corner -= area.size.to_f64().downscale(2.0).to_point();
+        }
+        self.screen = size;
         self.area = area;
         self.zoom = self.zoom.clamp(self.min_zoom(), 1.0);
         self.set_visible_loc(corner);
@@ -508,11 +504,11 @@ mod tests {
     }
 
     #[test]
-    fn resize_keeps_center() {
+    fn resize_keeps_the_top_left_corner() {
         let mut c = canvas();
-        c.center_viewport_on((5_000.0, 3_000.0).into());
+        c.set_viewport_loc((5_000.0, 3_000.0).into());
         c.set_screen_size((800, 600).into());
-        assert_eq!(c.viewport_center(), (5_000.0, 3_000.0).into());
+        assert_eq!(c.visible().loc, (5_000.0, 3_000.0).into());
     }
 
     #[test]
@@ -522,7 +518,7 @@ mod tests {
         c.set_viewport_loc((1_000.0, 1_000.0).into());
         // A bar at the top: what was in the corner moves down below it.
         let area = Rectangle::new((0, 40).into(), (1920, 1040).into());
-        c.set_area(area);
+        c.set_screen((1920, 1080).into(), area);
         assert_eq!(c.viewport_loc(), (1_000.0, 960.0).into());
         assert_eq!(c.visible().loc, (1_000.0, 1_000.0).into());
         c.focus_on(Rectangle::new((2_000, 2_000).into(), (500, 500).into()));

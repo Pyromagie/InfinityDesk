@@ -245,7 +245,6 @@ impl InfinityDesk {
         let new = self.monitor.list.last_mut().unwrap();
         new.output = Some(output.clone());
         new.global = Some(global);
-        new.canvas.set_screen_size(screen_size(&output));
         self.arrange_outputs();
         if let Some(first) = first {
             let (loc, zoom) = match self.monitor.views.remove(&output.name()) {
@@ -257,6 +256,7 @@ impl InfinityDesk {
                 }
             };
             let canvas = &mut self.monitor.list.last_mut().unwrap().canvas;
+            canvas.set_screen_size(screen_size(&output));
             canvas.set_view(loc, zoom);
         }
         self.output_changed(&output);
@@ -409,7 +409,7 @@ impl InfinityDesk {
     }
 
     /// A monitor changed its size or scale (nested window resized, monitor settings): bars,
-    /// the view and a fullscreen window follow, and apps learn the new scale.
+    /// the view and the windows follow, and apps learn the new scale.
     pub fn output_changed(&mut self, output: &Output) {
         let Some(i) = self.monitor.position(output) else {
             return;
@@ -420,10 +420,7 @@ impl InfinityDesk {
             map.arrange();
             map.non_exclusive_zone()
         };
-        self.on_monitor(i, |state| {
-            state.monitor.canvas.set_screen(screen_size(output), area);
-            state.fit_fullscreen();
-        });
+        self.change_screen(i, screen_size(output), area);
         self.size_lock_surface(i);
         for layer in layer_map_for_output(output).layers() {
             set_scale(layer.wl_surface(), output);

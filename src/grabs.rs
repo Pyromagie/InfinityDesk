@@ -21,7 +21,7 @@ use smithay::{
 use crate::{
     InfinityDesk,
     canvas::ease_out,
-    cluster::{Rect, snap_delta, touching},
+    cluster::{Rect, TOUCH_TOLERANCE, snap_delta, touching},
     input::{BTN_MIDDLE, ZOOM_SPEED},
     resize::{self, Edge, Follow},
     state::Resizing,
@@ -89,7 +89,7 @@ struct DraggedWindow {
 }
 
 /// Windows are never resized below this (or below what the client asks for).
-const MIN_WINDOW_SIZE: i32 = 50;
+pub const MIN_WINDOW_SIZE: i32 = 50;
 
 /// Does a window change its size (and not just move) during a resize?
 fn changes_size(follow: &[Follow; 2]) -> bool {
@@ -163,15 +163,7 @@ impl InfinityDesk {
             .collect();
         let to = self.monitor.canvas.area().size;
         let mut moved = resize::to_screen(&rects, old, from, to, self.config.gaps);
-        let fits = members.iter().zip(&moved).all(|(m, r)| {
-            let toplevel = m.window.toplevel().unwrap();
-            let min = min_size(&m.window);
-            toplevel.parent().is_none()
-                && self.rules(toplevel).dock
-                && r.size.w >= min.w
-                && r.size.h >= min.h
-        });
-        if !fits {
+        if !(members.iter().zip(&moved)).all(|(m, r)| self.takes_size(&m.window, r.size)) {
             moved = rects.clone();
         }
         let shift = (new - old).to_i32_round();
@@ -184,6 +176,27 @@ impl InfinityDesk {
                 self.window_glides.remove(&m.window);
             }
         }
+    }
+
+    /// Whether a window follows the sizes of its screen and can take `size` on this one: half or
+    /// full, and not smaller than it can get. (One that could not get small enough for another
+    /// screen is neither there; scaled back up it would grow each time.)
+    pub fn takes_size(&self, window: &Window, size: Size<i32, Logical>) -> bool {
+        let toplevel = window.toplevel().unwrap();
+        let min = min_size(window);
+        let (screen, gap) = (self.monitor.canvas.area().size, self.config.gaps);
+        let half_or_full = |len: i32, screen: i32| {
+            [false, true]
+                .map(|full| resize::window_len(screen, gap, full))
+                .iter()
+                .any(|l| (len - l).abs() <= TOUCH_TOLERANCE)
+        };
+        toplevel.parent().is_none()
+            && self.rules(toplevel).dock
+            && size.w >= min.w
+            && size.h >= min.h
+            && half_or_full(size.w, screen.w)
+            && half_or_full(size.h, screen.h)
     }
 
     /// Plans toggling the size of `window` at `edges` (with `shift`: the rest of the cluster

@@ -80,12 +80,10 @@ impl InfinityDesk {
         let Some(i) = self.monitor.position(output) else {
             return;
         };
-        self.on_monitor(i, |state| {
-            if state.monitor.canvas.area() != area {
-                state.monitor.canvas.set_area(area);
-                state.fit_fullscreen();
-            }
-        });
+        let canvas = &self.monitor.list[i].canvas;
+        if canvas.area() != area {
+            self.change_screen(i, canvas.screen_size(), area);
+        }
     }
 
     /// Must be called on every commit: arranges layer surfaces and sends their initial configure.

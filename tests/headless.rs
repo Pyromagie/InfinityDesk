@@ -2403,6 +2403,157 @@ fn windows_stay_below_others_when_their_size_or_place_changes() {
         client.sync();
         assert_eq!(order(), before, "{action}");
     }
+    // Both get smaller with the screen.
+    desk.rewrite_config(
+        r#"desk.animation { duration_ms = 0 } desk.output { name = "headless", scale = 2 }"#,
+        1,
+    );
+    client.sync();
+    assert_eq!(order(), before);
+}
+
+#[test]
+fn windows_take_the_sizes_of_a_screen_that_changes() {
+    let config = |scale: f64| {
+        format!(
+            "desk.animation {{ duration_ms = 0 }}\n\
+             desk.output {{ name = \"headless\", scale = {scale} }}"
+        )
+    };
+    let desk = Desk::start(&config(1.0));
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    // Where a window is on the screen, and its size.
+    let on_screen = |app_id: &str| {
+        let view = desk.numbers("local v = desk.outputs()[1].view return v.x, v.y");
+        let r = desk.rect(app_id);
+        [r[0] - view[0], r[1] - view[1], r[2], r[3]]
+    };
+    // The screen counts as 1536 × 864, then 960 × 540, then 1920 × 1080 again.
+    for (version, scale, w, h) in [
+        (1, 1.25, 1536, 864),
+        (2, 2.0, 960, 540),
+        (3, 1.0, 1920, 1080),
+    ] {
+        desk.rewrite_config(&config(scale), version);
+        client.sync();
+        let (half, full) = ((w - 3 * 16) / 2, h - 2 * 16);
+        assert_eq!(on_screen("one"), [16, 16, half, full], "scale {scale}");
+        assert_eq!(
+            on_screen("two"),
+            [32 + half, 16, half, full],
+            "scale {scale}"
+        );
+    }
+    // A bar takes its part.
+    let (bar, layer) = client.open_bar(KeyboardInteractivity::None);
+    layer.set_exclusive_zone(40);
+    bar.commit();
+    client.sync();
+    client.sync();
+    assert_eq!(on_screen("one"), [16, 56, HALF.0, 1080 - 40 - 32]);
+    // Made full, a window covers all of the screen.
+    desk.eval("desk.window_focus(find('one').id) desk.run(desk.resize('right'))");
+    client.sync();
+    assert_eq!(on_screen("one"), [16, 56, 1920 - 32, 1080 - 40 - 32]);
+}
+
+#[test]
+fn a_fullscreen_window_goes_back_to_the_sizes_of_a_changed_screen() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    desk.eval("desk.window_focus(find('one').id) desk.run(desk.fullscreen)");
+    client.sync();
+    let (bar, layer) = client.open_bar(KeyboardInteractivity::None);
+    layer.set_exclusive_zone(40);
+    bar.commit();
+    client.sync();
+    client.sync();
+    assert_eq!(desk.rect("one")[2..], [1920, 1080]);
+    desk.eval("desk.run(desk.fullscreen)");
+    client.sync();
+    let view = desk.numbers("local v = desk.outputs()[1].view return v.x, v.y");
+    let (one, two) = (desk.rect("one"), desk.rect("two"));
+    let height = 1080 - 40 - 32;
+    assert_eq!(one, [view[0] + 16, view[1] + 56, HALF.0, height]);
+    assert_eq!(two, [view[0] + 32 + HALF.0, view[1] + 56, HALF.0, height]);
+}
+
+#[test]
+fn a_dialog_keeps_its_size_and_stays_in_the_middle_of_a_changed_screen() {
+    let desk = Desk::start("desk.animation { duration_ms = 0 }");
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open_with("dialog", "Dialog", Some(0));
+    let before = desk.rect("dialog");
+    desk.rewrite_config(
+        r#"desk.animation { duration_ms = 0 } desk.output { name = "headless", scale = 2 }"#,
+        1,
+    );
+    client.sync();
+    let dialog = desk.rect("dialog");
+    assert_eq!(dialog[2..], before[2..]);
+    let view = desk.numbers("local v = desk.outputs()[1].view return v.x, v.y");
+    let middle = [
+        dialog[0] + dialog[2] / 2 - view[0],
+        dialog[1] + dialog[3] / 2 - view[1],
+    ];
+    // Distances count from the windows' corner, a gap from the screen's.
+    let off = (middle[0] - 480).abs().max((middle[1] - 270).abs());
+    assert!(off <= 16, "{middle:?}");
+}
+
+#[test]
+fn a_window_that_cannot_get_smaller_does_not_grow_with_every_change() {
+    let config = |scale: f64| {
+        format!(
+            "desk.animation {{ duration_ms = 0 }}\n\
+             desk.output {{ name = \"headless\", scale = {scale} }}"
+        )
+    };
+    let desk = Desk::start(&config(1.0));
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    client.open("two", "Two");
+    for window in &client.windows.list {
+        window.toplevel.set_min_size(800, 300);
+        window.surface.commit();
+    }
+    client.sync();
+    let sizes = || {
+        [
+            desk.rect("one")[2..].to_vec(),
+            desk.rect("two")[2..].to_vec(),
+        ]
+    };
+    let before = sizes();
+    // Half of the smaller screens (1536 and 768 wide) is less than the 800 the windows need.
+    for (version, scale) in [(1, 1.25), (2, 1.0), (3, 2.5), (4, 1.0)] {
+        desk.rewrite_config(&config(scale), version);
+        client.sync();
+        assert_eq!(sizes(), before, "scale {scale}");
+    }
+}
+
+#[test]
+fn a_window_waiting_to_be_placed_takes_the_sizes_of_a_changed_screen() {
+    let desk = Desk::start(ASKING);
+    let mut client = Client::connect(&desk);
+    client.open("one", "One");
+    // Asks where it goes while the scale changes.
+    client.open("two", "Two");
+    let scale = r#"desk.output { name = "headless", scale = 2 }"#;
+    desk.rewrite_config(&format!("{ASKING} {scale}"), 1);
+    client.sync();
+    press(&desk, KEY_D);
+    client.sync();
+    let one = desk.rect("one");
+    let (half, full) = ((960 - 3 * 16) / 2, 540 - 2 * 16);
+    assert_eq!(one[2..], [half, full]);
+    assert_eq!(desk.rect("two"), [one[0] + half + 16, one[1], half, full]);
 }
 
 #[test]
